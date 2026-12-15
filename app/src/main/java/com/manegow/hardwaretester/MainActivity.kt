@@ -23,6 +23,7 @@ import com.manegow.hardwaretester.feature.battery.BatteryTestScreen
 import com.manegow.hardwaretester.feature.dashboard.DashboardContent
 import com.manegow.hardwaretester.feature.dashboard.DashboardScreen
 import com.manegow.hardwaretester.feature.dashboard.DashboardUiState
+import com.manegow.hardwaretester.feature.display.DisplayTestScreen
 import com.manegow.hardwaretester.feature.sensors.SensorsTestScreen
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 import dagger.hilt.android.AndroidEntryPoint
@@ -63,6 +64,12 @@ fun HardwareTesterNavHost() {
 
                 HardwareModule.SENSORS.id -> {
                     SensorsTestScreen(onNavigateBack = { navController.popBackStack()} )
+                }
+
+                HardwareModule.DISPLAY.id -> {
+                    DisplayTestScreen(
+                        onNavigateBack = { navController.popBackStack() }
+                    )
                 }
                 else -> {
                     ModulePlaceholderScreen(moduleId = route.moduleId)
