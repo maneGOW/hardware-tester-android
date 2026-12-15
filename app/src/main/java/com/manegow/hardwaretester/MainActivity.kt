@@ -20,6 +20,7 @@ import androidx.navigation.toRoute
 import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.navigation.AppRoute
 import com.manegow.hardwaretester.feature.battery.BatteryTestScreen
+import com.manegow.hardwaretester.feature.audio.AudioTestScreen
 import com.manegow.hardwaretester.feature.dashboard.DashboardContent
 import com.manegow.hardwaretester.feature.dashboard.DashboardScreen
 import com.manegow.hardwaretester.feature.dashboard.DashboardUiState
@@ -68,6 +69,12 @@ fun HardwareTesterNavHost() {
 
                 HardwareModule.DISPLAY.id -> {
                     DisplayTestScreen(
+                        onNavigateBack = { navController.popBackStack() }
+                    )
+                }
+
+                HardwareModule.AUDIO.id -> {
+                    AudioTestScreen(
                         onNavigateBack = { navController.popBackStack() }
                     )
                 }
