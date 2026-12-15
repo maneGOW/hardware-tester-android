@@ -23,6 +23,7 @@ import com.manegow.hardwaretester.feature.battery.BatteryTestScreen
 import com.manegow.hardwaretester.feature.dashboard.DashboardContent
 import com.manegow.hardwaretester.feature.dashboard.DashboardScreen
 import com.manegow.hardwaretester.feature.dashboard.DashboardUiState
+import com.manegow.hardwaretester.feature.sensors.SensorsTestScreen
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -55,10 +56,17 @@ fun HardwareTesterNavHost() {
         }
         composable<AppRoute.ModuleDetail> { backStackEntry ->
             val route: AppRoute.ModuleDetail = backStackEntry.toRoute()
-            if(route.moduleId == HardwareModule.BATTERY.id){
-                BatteryTestScreen(onNavigateBack = { navController.popBackStack() })
-            } else {
-                ModulePlaceholderScreen(moduleId = route.moduleId)
+            when(route.moduleId) {
+                HardwareModule.BATTERY.id -> {
+                    BatteryTestScreen(onNavigateBack = { navController.popBackStack()} )
+                }
+
+                HardwareModule.SENSORS.id -> {
+                    SensorsTestScreen(onNavigateBack = { navController.popBackStack()} )
+                }
+                else -> {
+                    ModulePlaceholderScreen(moduleId = route.moduleId)
+                }
             }
         }
     }
