@@ -17,7 +17,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.navigation.AppRoute
+import com.manegow.hardwaretester.feature.battery.BatteryTestScreen
 import com.manegow.hardwaretester.feature.dashboard.DashboardContent
 import com.manegow.hardwaretester.feature.dashboard.DashboardScreen
 import com.manegow.hardwaretester.feature.dashboard.DashboardUiState
@@ -53,7 +55,11 @@ fun HardwareTesterNavHost() {
         }
         composable<AppRoute.ModuleDetail> { backStackEntry ->
             val route: AppRoute.ModuleDetail = backStackEntry.toRoute()
-            ModulePlaceholderScreen(moduleId = route.moduleId)
+            if(route.moduleId == HardwareModule.BATTERY.id){
+                BatteryTestScreen(onNavigateBack = { navController.popBackStack() })
+            } else {
+                ModulePlaceholderScreen(moduleId = route.moduleId)
+            }
         }
     }
 }
