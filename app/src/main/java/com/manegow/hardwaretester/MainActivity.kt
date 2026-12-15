@@ -21,6 +21,7 @@ import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.navigation.AppRoute
 import com.manegow.hardwaretester.feature.battery.BatteryTestScreen
 import com.manegow.hardwaretester.feature.audio.AudioTestScreen
+import com.manegow.hardwaretester.feature.cameras.CamerasScreen
 import com.manegow.hardwaretester.feature.connectivity.ConnectivityScreen
 import com.manegow.hardwaretester.feature.dashboard.DashboardContent
 import com.manegow.hardwaretester.feature.dashboard.DashboardScreen
@@ -76,6 +77,12 @@ fun HardwareTesterNavHost() {
 
                 HardwareModule.CONNECTIVITY.id -> {
                     ConnectivityScreen(
+                        onNavigateBack = { navController.popBackStack() }
+                    )
+                }
+
+                HardwareModule.CAMERAS.id -> {
+                    CamerasScreen(
                         onNavigateBack = { navController.popBackStack() }
                     )
                 }
