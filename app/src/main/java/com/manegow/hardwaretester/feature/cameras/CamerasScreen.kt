@@ -2,36 +2,50 @@ package com.manegow.hardwaretester.feature.cameras
 
 import android.Manifest
 import android.content.pm.PackageManager
-import android.hardware.camera2.CameraCharacteristics
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.CheckCircleOutline
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FlashlightOn
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.remote.creation.dsl.step
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,12 +53,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.manegow.hardwaretester.core.model.TestStatus
+import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 
 private sealed interface PendingCameraStepAction {
     data class StartStep(val step: CameraSubTestType) : PendingCameraStepAction
@@ -92,6 +111,22 @@ fun CamerasScreen(
         }
     }
 
+    fun handleStepResult(status: CameraSubTestStatus) {
+        val isLastStep = state.selectedStep == CameraSubTestType.entries.last()
+        viewModel.markCurrentStepAndAdvance(status)
+
+        if (isLastStep) {
+            viewModel.closePreview()
+            val moduleStatus = if (status == CameraSubTestStatus.PASSED && state.failedCount == 0) {
+                TestStatus.PASSED
+            } else {
+                TestStatus.FAILED
+            }
+            viewModel.markModuleResult(moduleStatus)
+            onNavigateBack()
+        }
+    }
+
     CamerasScreenContent(
         state = state,
         onNavigateBack = {
@@ -101,11 +136,9 @@ fun CamerasScreen(
         onResetAll = viewModel::resetAllTests,
         onSelectStep = viewModel::selectStep,
         onStartStepTest = ::handleStartStep,
-        onSelectCameraId = viewModel::selectCameraById,
-        onClosePreview = viewModel::closePreview,
         onPreviewError = viewModel::onPreviewError,
-        onMarkStepResult = viewModel::markCurrentStepAndAdvance,
-        onMarkModuleResult = viewModel::markModuleResult
+        onStepPassed = { handleStepResult(CameraSubTestStatus.PASSED) },
+        onStepFailed = { handleStepResult(CameraSubTestStatus.FAILED) }
     )
 }
 
@@ -117,24 +150,52 @@ fun CamerasScreenContent(
     onResetAll: () -> Unit,
     onSelectStep: (CameraSubTestType) -> Unit,
     onStartStepTest: (CameraSubTestType) -> Unit,
-    onSelectCameraId: (String) -> Unit,
-    onClosePreview: () -> Unit,
     onPreviewError: (String) -> Unit,
-    onMarkStepResult: (CameraSubTestStatus) -> Unit,
-    onMarkModuleResult: (TestStatus) -> Unit
+    onStepPassed: () -> Unit,
+    onStepFailed: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val activeStep = state.selectedStep
     val activeItem = state.currentItem
-    val showPreviewCard = activeStep != CameraSubTestType.FLASHLIGHT
+    val isFlashStep = activeStep == CameraSubTestType.FLASHLIGHT
+    val steps = CameraSubTestType.entries
+    val stepIndex = steps.indexOf(activeStep).coerceAtLeast(0) + 1
+
+    val totalSteps = steps.size
+    val reviewedCount = state.resolvedItems.count { it.status != CameraSubTestStatus.PENDING }
+    val progress by animateFloatAsState(
+        targetValue = if (totalSteps > 0) (reviewedCount.toFloat() / totalSteps).coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
+        label = "camerasProgress"
+    )
 
     Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Cámaras y Flash") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                title = {
+                    Column {
+                        Text(
+                            text = "Cámaras y Flash",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Paso $stepIndex/$totalSteps • ${state.passedCount} OK • ${state.failedCount} fallas",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Regresar"
                         )
                     }
@@ -142,8 +203,8 @@ fun CamerasScreenContent(
                 actions = {
                     IconButton(onClick = onResetAll) {
                         Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Reiniciar pruebas de cámaras"
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Reiniciar"
                         )
                     }
                 }
@@ -157,176 +218,241 @@ fun CamerasScreenContent(
                 .padding(16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            LazyColumn(
+            Column(
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item {
-                    Text(
-                        text = "Progreso: ${state.passedCount}/4 OK • ${state.failedCount} fallas • Módulo: ${state.lastRecordedStatus.name}",
-                        style = MaterialTheme.typography.labelLarge
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp),
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                )
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(steps, key = { it.name }) { step ->
+                        FilterChip(
+                            selected = step == activeStep,
+                            onClick = { onSelectStep(step) },
+                            label = { Text(step.title) }
+                        )
+                    }
+                }
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     )
-                }
-
-                item {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(CameraSubTestType.entries, key = { it.name }) { step ->
-                            FilterChip(
-                                selected = step == activeStep,
-                                onClick = { onSelectStep(step) },
-                                label = { Text(step.title) }
-                            )
-                        }
-                    }
-                }
-
-                item(key = "guided_station") {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = activeStep.stepHint,
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                            Text(
-                                text = "${activeStep.title} — ${activeItem.detailText}",
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = activeStep.guideInstruction,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-
-                            state.statusMessage?.let { msg ->
-                                Text(
-                                    text = msg,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
-
-                            if (showPreviewCard) {
-                                if (state.isPreviewActive) {
-                                    CameraPreviewBox(
-                                        lensFacing = state.activeLensFacing,
-                                        isPreviewActive = true,
-                                        onPreviewError = onPreviewError,
-                                        modifier = Modifier.height(210.dp)
-                                    )
-                                    OutlinedButton(
-                                        onClick = onClosePreview,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text("Ocultar vista previa")
-                                    }
-                                } else {
-                                    Button(
-                                        onClick = { onStartStepTest(activeStep) },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.PlayArrow,
-                                            contentDescription = null,
-                                            modifier = Modifier.padding(end = 6.dp)
-                                        )
-                                        Text(
-                                            when (activeStep) {
-                                                CameraSubTestType.FRONT_CAMERA -> "Abrir cámara frontal"
-                                                CameraSubTestType.AUTOFOCUS -> "Abrir visor para probar enfoque"
-                                                else -> "Abrir cámara trasera"
-                                            }
-                                        )
-                                    }
-                                }
-
-                                if (state.detectedCameras.isNotEmpty()) {
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        items(state.detectedCameras, key = { it.id }) { cam ->
-                                            FilterChip(
-                                                selected = cam.id == state.activeCameraId && state.isPreviewActive,
-                                                onClick = { onSelectCameraId(cam.id) },
-                                                label = { Text(cam.label) }
-                                            )
-                                        }
-                                    }
-                                }
-                            } else {
-                                Button(
-                                    onClick = { onStartStepTest(CameraSubTestType.FLASHLIGHT) },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(if (state.isTorchOn) "Apagar flash / linterna" else "Encender flash / linterna")
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = { onMarkStepResult(CameraSubTestStatus.FAILED) },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Falla en paso")
-                                }
-                                Button(
-                                    onClick = { onMarkStepResult(CameraSubTestStatus.PASSED) },
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("OK y siguiente")
-                                }
-                            }
-                        }
-                    }
-                }
-
-                items(state.resolvedItems, key = { "summary_${it.type.name}" }) { item ->
-                    val statusText = when (item.status) {
-                        CameraSubTestStatus.PASSED -> "OK"
-                        CameraSubTestStatus.FAILED -> "Falla"
-                        CameraSubTestStatus.PENDING -> "Pendiente"
-                    }
-                    Card(
-                        onClick = { onSelectStep(item.type) },
-                        modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(item.type.title, style = MaterialTheme.typography.bodyLarge)
-                                Text(item.detailText, style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                text = activeStep.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            CameraStatusChip(status = activeItem.status)
+                        }
+
+                        Text(
+                            text = activeStep.guideInstruction,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        state.statusMessage?.let { msg ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = msg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                )
                             }
-                            Text(statusText, style = MaterialTheme.typography.labelLarge)
+                        }
+
+                        if (!isFlashStep) {
+                            CameraPreviewBox(
+                                lensFacing = state.activeLensFacing,
+                                isPreviewActive = state.isPreviewActive,
+                                onPreviewError = onPreviewError,
+                                modifier = Modifier.height(220.dp)
+                            )
+
+                            if (!state.isPreviewActive) {
+                                Button(
+                                    onClick = { onStartStepTest(activeStep) },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        when (activeStep) {
+                                            CameraSubTestType.FRONT_CAMERA -> "Probar frontal"
+                                            CameraSubTestType.AUTOFOCUS -> "Probar enfoque"
+                                            else -> "Probar trasera"
+                                        }
+                                    )
+                                }
+                            }
+                        } else {
+                            Button(
+                                onClick = { onStartStepTest(CameraSubTestType.FLASHLIGHT) },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = if (state.isTorchOn) {
+                                    ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.tertiary,
+                                        contentColor = MaterialTheme.colorScheme.onTertiary
+                                    )
+                                } else {
+                                    ButtonDefaults.buttonColors()
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.FlashlightOn,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (state.isTorchOn) "Apagar flash" else "Encender flash")
+                            }
                         }
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedButton(
-                    onClick = { onMarkModuleResult(TestStatus.FAILED) },
-                    modifier = Modifier.weight(1f)
+                    onClick = onStepFailed,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Marcar falla")
+                    Icon(
+                        imageVector = Icons.Outlined.ErrorOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("No funcionó")
                 }
                 Button(
-                    onClick = { onMarkModuleResult(TestStatus.PASSED) },
-                    modifier = Modifier.weight(1f)
+                    onClick = onStepPassed,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Marcar aprobado")
+                    Icon(
+                        imageVector = Icons.Outlined.CheckCircleOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Funcionó")
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CameraStatusChip(status: CameraSubTestStatus) {
+    val (label, container, content, icon) = when (status) {
+        CameraSubTestStatus.PASSED -> CameraChipStyle(
+            label = "OK",
+            container = MaterialTheme.colorScheme.primaryContainer,
+            content = MaterialTheme.colorScheme.onPrimaryContainer,
+            icon = Icons.Rounded.CheckCircle
+        )
+        CameraSubTestStatus.FAILED -> CameraChipStyle(
+            label = "Falla",
+            container = MaterialTheme.colorScheme.errorContainer,
+            content = MaterialTheme.colorScheme.onErrorContainer,
+            icon = Icons.Rounded.Error
+        )
+        CameraSubTestStatus.PENDING -> CameraChipStyle(
+            label = "Pendiente",
+            container = MaterialTheme.colorScheme.surfaceContainerHighest,
+            content = MaterialTheme.colorScheme.onSurfaceVariant,
+            icon = Icons.Outlined.RadioButtonUnchecked
+        )
+    }
+
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = container
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = content,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                color = content
+            )
+        }
+    }
+}
+
+private data class CameraChipStyle(
+    val label: String,
+    val container: Color,
+    val content: Color,
+    val icon: ImageVector
+)
+
+@Preview(showBackground = true, name = "Cámaras - Paso guiado")
+@Composable
+private fun CamerasScreenPreview() {
+    HardwareTesterTheme {
+        CamerasScreenContent(
+            state = CamerasUiState(
+                selectedStep = CameraSubTestType.REAR_CAMERA,
+                isPreviewActive = false,
+                lastRecordedStatus = TestStatus.UNTESTED
+            ),
+            onNavigateBack = {},
+            onResetAll = {},
+            onSelectStep = {},
+            onStartStepTest = {},
+            onPreviewError = {},
+            onStepPassed = {},
+            onStepFailed = {}
+        )
     }
 }

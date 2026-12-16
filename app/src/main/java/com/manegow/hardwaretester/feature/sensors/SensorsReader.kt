@@ -13,8 +13,10 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
 
 data class GuidedSensorsSnapshot(
     val items: List<GuidedSensorItem>
@@ -27,6 +29,7 @@ data class GuidedSensorsSnapshot(
 
 interface SensorsReader {
     fun observeGuidedSensors(): Flow<GuidedSensorsSnapshot>
+    fun resetMeasurements()
 }
 
 class AndroidSensorsReader @Inject constructor(
@@ -34,6 +37,12 @@ class AndroidSensorsReader @Inject constructor(
     private val dispatchers: AppDispatchers,
     private val thresholds: SensorThresholdsConfig = SensorThresholdsConfig()
 ) : SensorsReader {
+
+    private val resetEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    override fun resetMeasurements() {
+        resetEvents.tryEmit(Unit)
+    }
 
     override fun observeGuidedSensors(): Flow<GuidedSensorsSnapshot> = callbackFlow {
         val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -63,17 +72,23 @@ class AndroidSensorsReader @Inject constructor(
             SensorTestType.PROXIMITY to sensorManager.getDefaultSensor(Sensor.TYPE_PROXIMITY)
         )
 
+        // Umbrales más graduales para evitar que la barra se llene con un micro-movimiento
+        val accelTarget = maxOf(thresholds.accelDeltaThreshold, 4.5f)
+        val gyroTarget = maxOf(thresholds.gyroSpeedThreshold, 2.5f)
+        val lightTarget = maxOf(thresholds.lightDeltaThreshold, 35f)
+        val proxTarget = maxOf(thresholds.proxDeltaThreshold, 4.0f)
+
         var accelBaselineMag: Float? = null
         var accelMaxDelta = 0f
         var accelText = if (sensorsByType[SensorTestType.ACCELEROMETER] != null) {
-            "Esperando movimiento..."
+            "Inclina o agita el celular..."
         } else {
             "No disponible"
         }
 
         var gyroMaxSpeed = 0f
         var gyroText = if (sensorsByType[SensorTestType.GYROSCOPE] != null) {
-            "Esperando giro..."
+            "Gira el celular..."
         } else {
             "No disponible"
         }
@@ -81,7 +96,7 @@ class AndroidSensorsReader @Inject constructor(
         var lightBaseline: Float? = null
         var lightMaxDelta = 0f
         var lightText = if (sensorsByType[SensorTestType.LIGHT] != null) {
-            "Esperando cambio de luz..."
+            "Cambia la luz sobre el sensor..."
         } else {
             "No disponible"
         }
@@ -89,7 +104,7 @@ class AndroidSensorsReader @Inject constructor(
         var proxBaseline: Float? = null
         var proxMaxDelta = 0f
         var proxText = if (sensorsByType[SensorTestType.PROXIMITY] != null) {
-            "Esperando aproximación..."
+            "Acerca la mano al sensor..."
         } else {
             "No disponible"
         }
@@ -109,8 +124,7 @@ class AndroidSensorsReader @Inject constructor(
                 } else {
                     when (type) {
                         SensorTestType.ACCELEROMETER -> {
-                            val target = thresholds.accelDeltaThreshold
-                            val progress = (accelMaxDelta / target).coerceIn(0f, 1f)
+                            val progress = (accelMaxDelta / accelTarget).coerceIn(0f, 1f)
                             GuidedSensorItem(
                                 type = type,
                                 isAvailable = true,
@@ -119,10 +133,10 @@ class AndroidSensorsReader @Inject constructor(
                                 thresholdDescription = String.format(
                                     Locale.US,
                                     "Meta: Δ %.1f m/s² (máx: %.2f)",
-                                    target,
+                                    accelTarget,
                                     accelMaxDelta
                                 ),
-                                status = if (accelMaxDelta >= target) {
+                                status = if (accelMaxDelta >= accelTarget) {
                                     IndividualSensorStatus.PASSED
                                 } else {
                                     IndividualSensorStatus.PENDING
@@ -131,8 +145,7 @@ class AndroidSensorsReader @Inject constructor(
                         }
 
                         SensorTestType.GYROSCOPE -> {
-                            val target = thresholds.gyroSpeedThreshold
-                            val progress = (gyroMaxSpeed / target).coerceIn(0f, 1f)
+                            val progress = (gyroMaxSpeed / gyroTarget).coerceIn(0f, 1f)
                             GuidedSensorItem(
                                 type = type,
                                 isAvailable = true,
@@ -141,10 +154,10 @@ class AndroidSensorsReader @Inject constructor(
                                 thresholdDescription = String.format(
                                     Locale.US,
                                     "Meta: %.1f rad/s (máx: %.2f)",
-                                    target,
+                                    gyroTarget,
                                     gyroMaxSpeed
                                 ),
-                                status = if (gyroMaxSpeed >= target) {
+                                status = if (gyroMaxSpeed >= gyroTarget) {
                                     IndividualSensorStatus.PASSED
                                 } else {
                                     IndividualSensorStatus.PENDING
@@ -153,8 +166,7 @@ class AndroidSensorsReader @Inject constructor(
                         }
 
                         SensorTestType.LIGHT -> {
-                            val target = thresholds.lightDeltaThreshold
-                            val progress = (lightMaxDelta / target).coerceIn(0f, 1f)
+                            val progress = (lightMaxDelta / lightTarget).coerceIn(0f, 1f)
                             GuidedSensorItem(
                                 type = type,
                                 isAvailable = true,
@@ -163,10 +175,10 @@ class AndroidSensorsReader @Inject constructor(
                                 thresholdDescription = String.format(
                                     Locale.US,
                                     "Meta: Δ %.0f lx (máx: %.1f)",
-                                    target,
+                                    lightTarget,
                                     lightMaxDelta
                                 ),
-                                status = if (lightMaxDelta >= target) {
+                                status = if (lightMaxDelta >= lightTarget) {
                                     IndividualSensorStatus.PASSED
                                 } else {
                                     IndividualSensorStatus.PENDING
@@ -175,8 +187,7 @@ class AndroidSensorsReader @Inject constructor(
                         }
 
                         SensorTestType.PROXIMITY -> {
-                            val target = thresholds.proxDeltaThreshold
-                            val progress = (proxMaxDelta / target).coerceIn(0f, 1f)
+                            val progress = (proxMaxDelta / proxTarget).coerceIn(0f, 1f)
                             GuidedSensorItem(
                                 type = type,
                                 isAvailable = true,
@@ -185,10 +196,10 @@ class AndroidSensorsReader @Inject constructor(
                                 thresholdDescription = String.format(
                                     Locale.US,
                                     "Meta: Δ %.1f cm (máx: %.1f)",
-                                    target,
+                                    proxTarget,
                                     proxMaxDelta
                                 ),
-                                status = if (proxMaxDelta >= target) {
+                                status = if (proxMaxDelta >= proxTarget) {
                                     IndividualSensorStatus.PASSED
                                 } else {
                                     IndividualSensorStatus.PENDING
@@ -256,11 +267,49 @@ class AndroidSensorsReader @Inject constructor(
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
 
+        val resetJob = launch {
+            resetEvents.collect {
+                accelBaselineMag = null
+                accelMaxDelta = 0f
+                accelText = if (sensorsByType[SensorTestType.ACCELEROMETER] != null) {
+                    "Inclina o agita el celular..."
+                } else {
+                    "No disponible"
+                }
+
+                gyroMaxSpeed = 0f
+                gyroText = if (sensorsByType[SensorTestType.GYROSCOPE] != null) {
+                    "Gira el celular..."
+                } else {
+                    "No disponible"
+                }
+
+                lightBaseline = null
+                lightMaxDelta = 0f
+                lightText = if (sensorsByType[SensorTestType.LIGHT] != null) {
+                    "Cambia la luz sobre el sensor..."
+                } else {
+                    "No disponible"
+                }
+
+                proxBaseline = null
+                proxMaxDelta = 0f
+                proxText = if (sensorsByType[SensorTestType.PROXIMITY] != null) {
+                    "Acerca la mano al sensor..."
+                } else {
+                    "No disponible"
+                }
+
+                trySend(buildSnapshot())
+            }
+        }
+
         sensorsByType.values.filterNotNull().forEach { sensor ->
             sensorManager.registerListener(listener, sensor, thresholds.samplingPeriodUs)
         }
 
         awaitClose {
+            resetJob.cancel()
             sensorManager.unregisterListener(listener)
         }
     }.flowOn(dispatchers.io)
