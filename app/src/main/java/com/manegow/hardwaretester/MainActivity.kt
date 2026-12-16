@@ -7,24 +7,34 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.manegow.hardwaretester.core.ads.AdScreenSlot
+import com.manegow.hardwaretester.core.ads.AdsManager
+import com.manegow.hardwaretester.core.billing.BillingManager
+import com.manegow.hardwaretester.core.billing.UserEntitlements
 import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.navigation.AppRoute
 import com.manegow.hardwaretester.feature.audio.AudioTestScreen
@@ -42,16 +52,31 @@ import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 import com.manegow.hardwaretester.ui.theme.ThemeMode
 import com.manegow.hardwaretester.ui.theme.ThemePreferences
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var adsManager: AdsManager
+
+    @Inject
+    lateinit var billingManager: BillingManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        adsManager.initializeIfNeeded()
+        billingManager.startConnectionIfNeeded()
+
         setContent {
             val context = LocalContext.current
             val themePreferences = remember(context) { ThemePreferences(context) }
             val themeMode by themePreferences.themeMode.collectAsStateWithLifecycle()
+            val entitlements by billingManager.entitlements.collectAsStateWithLifecycle()
+            val billingMessage by billingManager.billingMessage.collectAsStateWithLifecycle()
+
             val systemDark = isSystemInDarkTheme()
             val isDarkTheme = when (themeMode) {
                 ThemeMode.SYSTEM -> systemDark
@@ -67,15 +92,54 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val snackbarHostState = remember { SnackbarHostState() }
+            val scope = rememberCoroutineScope()
+
+            LaunchedEffect(billingMessage) {
+                val message = billingMessage
+                if (!message.isNullOrBlank()) {
+                    snackbarHostState.showSnackbar(message)
+                    billingManager.clearMessage()
+                }
+            }
+
             HardwareTesterTheme(
                 themeMode = themeMode,
                 darkTheme = isDarkTheme
             ) {
-                HardwareTesterNavHost(
-                    selectedThemeMode = themeMode,
-                    onSelectThemeMode = themePreferences::setThemeMode
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    HardwareTesterNavHost(
+                        selectedThemeMode = themeMode,
+                        onSelectThemeMode = themePreferences::setThemeMode,
+                        entitlements = entitlements,
+                        dashboardAdUnitId = adsManager.bannerAdUnitId(AdScreenSlot.DASHBOARD),
+                        settingsAdUnitId = adsManager.bannerAdUnitId(AdScreenSlot.SETTINGS),
+                        onRemoveAdsClick = {
+                            billingManager.launchRemoveAdsPurchase(this@MainActivity)
+                        },
+                        onRestorePurchasesClick = {
+                            scope.launch {
+                                billingManager.refreshPurchases()
+                            }
+                        }
+                    )
+
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(bottom = 16.dp)
+                    )
+                }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::billingManager.isInitialized) {
+            billingManager.startConnectionIfNeeded()
         }
     }
 }
@@ -83,7 +147,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun HardwareTesterNavHost(
     selectedThemeMode: ThemeMode = ThemeMode.SYSTEM,
-    onSelectThemeMode: (ThemeMode) -> Unit = {}
+    onSelectThemeMode: (ThemeMode) -> Unit = {},
+    entitlements: UserEntitlements = UserEntitlements(),
+    dashboardAdUnitId: String = AdsManager.TEST_BANNER_AD_UNIT_ID,
+    settingsAdUnitId: String = AdsManager.TEST_BANNER_AD_UNIT_ID,
+    onRemoveAdsClick: () -> Unit = {},
+    onRestorePurchasesClick: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     NavHost(
@@ -108,7 +177,9 @@ fun HardwareTesterNavHost(
                 },
                 onSettingsClick = {
                     navController.navigate(AppRoute.Settings)
-                }
+                },
+                adsRemoved = entitlements.adsRemoved,
+                bannerAdUnitId = dashboardAdUnitId
             )
         }
 
@@ -116,7 +187,11 @@ fun HardwareTesterNavHost(
             SettingsScreen(
                 selectedThemeMode = selectedThemeMode,
                 onSelectThemeMode = onSelectThemeMode,
-                onNavigateBack = { navController.popBackStack() }
+                onNavigateBack = { navController.popBackStack() },
+                adsRemoved = entitlements.adsRemoved,
+                onRemoveAdsClick = onRemoveAdsClick,
+                onRestorePurchasesClick = onRestorePurchasesClick,
+                bannerAdUnitId = settingsAdUnitId
             )
         }
 
