@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -52,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -69,6 +71,7 @@ import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 @Composable
 fun DashboardScreen(
     onModuleClick: (HardwareModule) -> Unit,
+    onSettingsClick: () -> Unit,
     viewModel: DashboardViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -76,6 +79,7 @@ fun DashboardScreen(
     DashboardContent(
         state = state,
         onModuleClick = onModuleClick,
+        onSettingsClick = onSettingsClick,
         onResetClick = viewModel::resetSession
     )
 }
@@ -85,6 +89,7 @@ fun DashboardScreen(
 fun DashboardContent(
     state: DashboardUiState,
     onModuleClick: (HardwareModule) -> Unit,
+    onSettingsClick: () -> Unit,
     onResetClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -141,6 +146,12 @@ fun DashboardContent(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onSettingsClick) {
+                        Icon(
+                            imageVector = Icons.Rounded.AccountCircle,
+                            contentDescription = "Ajustes y perfil"
+                        )
+                    }
                     IconButton(
                         onClick = {
                             if (hasAnyResult) {
@@ -314,8 +325,8 @@ private fun SessionSummaryCard(
 private fun SummaryCounterPill(
     label: String,
     count: Int,
-    containerColor: androidx.compose.ui.graphics.Color,
-    contentColor: androidx.compose.ui.graphics.Color,
+    containerColor: Color,
+    contentColor: Color,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -475,8 +486,8 @@ private fun ModuleDiagnosticCard(
 
 private data class QuadStatusStyle(
     val label: String,
-    val container: androidx.compose.ui.graphics.Color,
-    val content: androidx.compose.ui.graphics.Color,
+    val container: Color,
+    val content: Color,
     val icon: ImageVector
 )
 
@@ -499,6 +510,7 @@ private fun DashboardInitialPreview() {
         DashboardContent(
             state = DashboardUiState.fromResults(emptyMap()),
             onModuleClick = {},
+            onSettingsClick = {},
             onResetClick = {}
         )
     }
@@ -524,6 +536,7 @@ private fun DashboardWithResultsPreview() {
         DashboardContent(
             state = DashboardUiState.fromResults(sampleResults),
             onModuleClick = {},
+            onSettingsClick = {},
             onResetClick = {}
         )
     }
