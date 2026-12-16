@@ -5,40 +5,66 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.CheckCircleOutline
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Hearing
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Speaker
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.manegow.hardwaretester.core.model.TestStatus
+import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -74,6 +100,7 @@ fun AudioTestScreen(
             OutputAutoRunnerContent(
                 title = AudioSubTestType.SPEAKER.title,
                 instruction = AudioSubTestType.SPEAKER.instruction,
+                icon = Icons.Outlined.Speaker,
                 frequencyHz = state.config.toneFrequencyHz.toInt(),
                 durationSec = (state.config.autoToneDurationMs / 1000.0),
                 isPlaying = state.isTonePlaying,
@@ -91,6 +118,7 @@ fun AudioTestScreen(
             OutputAutoRunnerContent(
                 title = AudioSubTestType.EARPIECE.title,
                 instruction = AudioSubTestType.EARPIECE.instruction,
+                icon = Icons.Outlined.Hearing,
                 frequencyHz = state.config.toneFrequencyHz.toInt(),
                 durationSec = (state.config.autoToneDurationMs / 1000.0),
                 isPlaying = state.isTonePlaying,
@@ -125,14 +153,44 @@ fun AudioTestScreen(
         ActiveAudioRunner.NONE -> Unit
     }
 
+    val totalItems = state.resolvedItems.size.coerceAtLeast(1)
+    val reviewedCount = state.resolvedItems.count { it.status != AudioSubTestStatus.PENDING }
+    val pendingCount = (state.resolvedItems.size - reviewedCount).coerceAtLeast(0)
+    val progress = reviewedCount.toFloat() / totalItems.toFloat()
+
+    val moduleStatusLabel = when (state.lastRecordedStatus) {
+        TestStatus.UNTESTED -> "Sin registrar"
+        TestStatus.PASSED -> "Aprobado"
+        TestStatus.FAILED -> "Con falla"
+    }
+
     Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Audio y Micrófono") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                title = {
+                    Column {
+                        Text(
+                            text = "Audio y Micrófono",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Estado en sesión: $moduleStatusLabel",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Regresar"
                         )
                     }
@@ -140,7 +198,7 @@ fun AudioTestScreen(
                 actions = {
                     IconButton(onClick = viewModel::resetAllTests) {
                         Icon(
-                            imageVector = Icons.Default.Refresh,
+                            imageVector = Icons.Rounded.Refresh,
                             contentDescription = "Reiniciar pruebas de audio"
                         )
                     }
@@ -160,75 +218,202 @@ fun AudioTestScreen(
                 contentPadding = PaddingValues(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item {
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                item(key = "audio_summary") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    ) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
-                                text = "Completadas: ${state.passedCount}/${state.resolvedItems.size} • Fallas: ${state.failedCount}",
-                                style = MaterialTheme.typography.titleMedium
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Pruebas de salida y captura",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "$reviewedCount / ${state.resolvedItems.size} revisadas",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp),
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                             )
-                            Text(
-                                text = "Cada prueba resuelve automáticamente su estado al terminar y permite corregir manualmente si notas algún detalle.",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                AudioCounterPill(
+                                    label = "OK",
+                                    count = state.passedCount,
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                AudioCounterPill(
+                                    label = "Falla",
+                                    count = state.failedCount,
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                AudioCounterPill(
+                                    label = "Pendientes",
+                                    count = pendingCount,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 }
 
                 items(state.resolvedItems, key = { it.type.name }) { item ->
-                    val statusText = when (item.status) {
-                        AudioSubTestStatus.PASSED -> "Completado"
-                        AudioSubTestStatus.FAILED -> "Con falla"
-                        AudioSubTestStatus.PENDING -> "Pendiente"
+                    val (statusLabel, badgeContainer, badgeContent, statusIcon) = when (item.status) {
+                        AudioSubTestStatus.PASSED -> AudioBadgeStyle(
+                            label = "OK",
+                            container = MaterialTheme.colorScheme.primaryContainer,
+                            content = MaterialTheme.colorScheme.onPrimaryContainer,
+                            icon = Icons.Rounded.CheckCircle
+                        )
+                        AudioSubTestStatus.FAILED -> AudioBadgeStyle(
+                            label = "Falla",
+                            container = MaterialTheme.colorScheme.errorContainer,
+                            content = MaterialTheme.colorScheme.onErrorContainer,
+                            icon = Icons.Rounded.Error
+                        )
+                        AudioSubTestStatus.PENDING -> AudioBadgeStyle(
+                            label = "Pendiente",
+                            container = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            content = MaterialTheme.colorScheme.onSurfaceVariant,
+                            icon = Icons.Outlined.RadioButtonUnchecked
+                        )
                     }
 
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    val cleanDetail = item.detailText.trim().takeIf {
+                        item.status != AudioSubTestStatus.PENDING && it.isNotEmpty()
+                    }
+
+                    Card(
+                        onClick = { viewModel.openSubTest(item.type) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier.size(42.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = audioSubTestIcon(item.type),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
                                     text = item.type.title,
-                                    style = MaterialTheme.typography.titleMedium
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
-                                    text = "$statusText • ${item.detailText}",
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = badgeContainer
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = statusIcon,
+                                                contentDescription = null,
+                                                tint = badgeContent,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = statusLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = badgeContent
+                                            )
+                                        }
+                                    }
+
+                                    if (cleanDetail != null) {
+                                        Text(
+                                            text = cleanDetail,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
 
                             Button(
                                 onClick = { viewModel.openSubTest(item.type) },
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.PlayArrow,
+                                    imageVector = Icons.Rounded.PlayArrow,
                                     contentDescription = null,
-                                    modifier = Modifier.padding(end = 4.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text("Probar")
                             }
                         }
                     }
                 }
-
-                item {
-                    Text(
-                        text = "Registro general del módulo: ${state.lastRecordedStatus.name}",
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -236,18 +421,84 @@ fun AudioTestScreen(
             ) {
                 OutlinedButton(
                     onClick = { viewModel.markModuleResult(TestStatus.FAILED) },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Marcar falla")
+                    Icon(
+                        imageVector = Icons.Outlined.ErrorOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Con falla")
                 }
                 Button(
-                    onClick = { viewModel.markModuleResult(TestStatus.PASSED) },
-                    modifier = Modifier.weight(1f)
+                    onClick = {
+                        viewModel.markModuleResult(TestStatus.PASSED)
+                        onNavigateBack()
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Marcar aprobado")
+                    Icon(
+                        imageVector = Icons.Outlined.CheckCircleOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Funcionó")
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AudioCounterPill(
+    label: String,
+    count: Int,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = containerColor
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = contentColor
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+private data class AudioBadgeStyle(
+    val label: String,
+    val container: Color,
+    val content: Color,
+    val icon: ImageVector
+)
+
+private fun audioSubTestIcon(type: AudioSubTestType): ImageVector {
+    return when (type) {
+        AudioSubTestType.SPEAKER -> Icons.Outlined.Speaker
+        AudioSubTestType.EARPIECE -> Icons.Outlined.Hearing
+        AudioSubTestType.MICROPHONE -> Icons.Outlined.Mic
     }
 }
 
@@ -256,6 +507,7 @@ fun AudioTestScreen(
 private fun OutputAutoRunnerContent(
     title: String,
     instruction: String,
+    icon: ImageVector,
     frequencyHz: Int,
     durationSec: Double,
     isPlaying: Boolean,
@@ -267,19 +519,25 @@ private fun OutputAutoRunnerContent(
     onClose: () -> Unit
 ) {
     val resultLabel = when (result) {
-        AudioSubTestStatus.PASSED -> "Resultado automático: APROBADO"
-        AudioSubTestStatus.FAILED -> "Resultado automático: FALLA"
-        AudioSubTestStatus.PENDING -> "Resultado automático: PENDIENTE"
+        AudioSubTestStatus.PASSED -> "OK"
+        AudioSubTestStatus.FAILED -> "Falla"
+        AudioSubTestStatus.PENDING -> "Pendiente"
     }
 
     Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(title) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                title = { Text(title, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onClose) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Cerrar prueba"
                         )
                     }
@@ -291,15 +549,60 @@ private fun OutputAutoRunnerContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(20.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = instruction,
-                    style = MaterialTheme.typography.bodyLarge
-                )
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Instrucción",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            text = instruction,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    )
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -307,19 +610,30 @@ private fun OutputAutoRunnerContent(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
                             Text(
-                                text = if (isPlaying) "Reproduciendo (${durationSec}s)..." else resultLabel,
-                                style = MaterialTheme.typography.titleMedium
+                                text = if (isPlaying) {
+                                    "Reproduciendo tono (${durationSec}s)..."
+                                } else {
+                                    "Estado: $resultLabel"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = diagnosticNote ?: "Tono de referencia: $frequencyHz Hz",
-                                style = MaterialTheme.typography.bodyMedium
+                                text = diagnosticNote ?: "Tono de prueba: $frequencyHz Hz",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Icon(
-                            imageVector = Icons.Default.GraphicEq,
-                            contentDescription = null
+                            imageVector = Icons.Outlined.GraphicEq,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
@@ -327,13 +641,15 @@ private fun OutputAutoRunnerContent(
                 Button(
                     onClick = onRunAutoTest,
                     enabled = !isPlaying,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.PlayArrow,
+                        imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = null,
-                        modifier = Modifier.padding(end = 6.dp)
+                        modifier = Modifier.size(18.dp)
                     )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(if (isPlaying) "Evaluando salida..." else "Iniciar prueba automática")
                 }
             }
@@ -344,15 +660,17 @@ private fun OutputAutoRunnerContent(
             ) {
                 OutlinedButton(
                     onClick = onMarkFailed,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Forzar falla")
+                    Text("Con falla")
                 }
                 Button(
                     onClick = onMarkPassed,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Forzar aprobado")
+                    Text("Funcionó")
                 }
             }
         }
@@ -379,9 +697,9 @@ private fun MicrophoneAutoRunnerContent(
         MicCapturePhase.IDLE -> "Listo para grabar"
         MicCapturePhase.RECORDING -> "Grabando y midiendo nivel..."
         MicCapturePhase.READY_TO_PLAY -> when {
-            possibleStaticDetected -> "Captura lista • Posible estática o ruido constante"
-            result == AudioSubTestStatus.PASSED -> "Captura lista • Auto: APROBADO"
-            result == AudioSubTestStatus.FAILED -> "Captura lista • Auto: FALLA (umbral ${minPeakDb} dBFS)"
+            possibleStaticDetected -> "Posible estática o ruido constante"
+            result == AudioSubTestStatus.PASSED -> "Captura lista • OK"
+            result == AudioSubTestStatus.FAILED -> "Captura lista • Bajo nivel (mín. $minPeakDb dBFS)"
             else -> "Muestra lista para escuchar"
         }
         MicCapturePhase.PLAYING -> "Reproduciendo captura..."
@@ -390,13 +708,19 @@ private fun MicrophoneAutoRunnerContent(
     val canApprove = !possibleStaticDetected || hasListenedToSample
 
     Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(AudioSubTestType.MICROPHONE.title) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                title = { Text(AudioSubTestType.MICROPHONE.title, fontWeight = FontWeight.SemiBold) },
                 navigationIcon = {
                     IconButton(onClick = onClose) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Cerrar prueba"
                         )
                     }
@@ -408,47 +732,82 @@ private fun MicrophoneAutoRunnerContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .padding(20.dp),
+                .padding(16.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = AudioSubTestType.MICROPHONE.instruction,
-                    style = MaterialTheme.typography.bodyLarge
-                )
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    )
+                ) {
+                    Text(
+                        text = AudioSubTestType.MICROPHONE.instruction,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
 
                 if (possibleStaticDetected) {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer
+                        )
+                    ) {
+                        Row(
                             modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top
                         ) {
-                            Text(
-                                text = "Posible estática o ruido constante detectado",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.error
+                            Icon(
+                                imageVector = Icons.Outlined.WarningAmber,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(20.dp)
                             )
-                            Text(
-                                text = "Pulsa \"Escuchar grabación\" para comprobar si hay estática o zumbido antes de aprobar.",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "Posible estática o ruido constante",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                                Text(
+                                    text = "Escucha la grabación antes de aprobar para verificar si hay zumbido o estática.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
                         }
                     }
                 }
 
-                Card(modifier = Modifier.fillMaxWidth()) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    )
+                ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
                             text = phaseLabel,
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
                         )
                         peakDb?.let { db ->
                             Text(
-                                text = "Nivel máximo detectado: $db dBFS (mín. $minPeakDb dBFS)",
-                                style = MaterialTheme.typography.bodyMedium
+                                text = "Pico máximo: $db dBFS (mín. $minPeakDb dBFS)",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         statusMessage?.let { msg ->
@@ -464,26 +823,30 @@ private fun MicrophoneAutoRunnerContent(
                 Button(
                     onClick = onRecordClick,
                     enabled = phase != MicCapturePhase.RECORDING,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Mic,
+                        imageVector = Icons.Outlined.Mic,
                         contentDescription = null,
-                        modifier = Modifier.padding(end = 6.dp)
+                        modifier = Modifier.size(18.dp)
                     )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(if (phase == MicCapturePhase.RECORDING) "Grabando..." else "Grabar prueba")
                 }
 
                 OutlinedButton(
                     onClick = onPlayClick,
                     enabled = phase == MicCapturePhase.READY_TO_PLAY || phase == MicCapturePhase.PLAYING,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.PlayArrow,
+                        imageVector = Icons.Outlined.PlayArrow,
                         contentDescription = null,
-                        modifier = Modifier.padding(end = 6.dp)
+                        modifier = Modifier.size(18.dp)
                     )
+                    Spacer(modifier = Modifier.width(6.dp))
                     Text(if (phase == MicCapturePhase.PLAYING) "Reproduciendo..." else "Escuchar grabación")
                 }
             }
@@ -494,18 +857,73 @@ private fun MicrophoneAutoRunnerContent(
             ) {
                 OutlinedButton(
                     onClick = onMarkFailed,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Forzar falla")
+                    Text("Con falla")
                 }
                 Button(
                     onClick = onMarkPassed,
                     enabled = canApprove,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Forzar aprobado")
+                    Text("Funcionó")
                 }
             }
         }
+    }
+}
+
+@Preview(showBackground = true, name = "Audio - Selector inicial")
+@Composable
+private fun AudioSelectorInitialPreview() {
+    HardwareTesterTheme {
+        AudioTestScreen(
+            onNavigateBack = {},
+            viewModel = hiltViewModel()
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Audio - Runner salida (Altavoz)")
+@Composable
+private fun OutputAutoRunnerPreview() {
+    HardwareTesterTheme {
+        OutputAutoRunnerContent(
+            title = AudioSubTestType.SPEAKER.title,
+            instruction = AudioSubTestType.SPEAKER.instruction,
+            icon = Icons.Outlined.Speaker,
+            frequencyHz = 1000,
+            durationSec = 2.0,
+            isPlaying = false,
+            result = AudioSubTestStatus.PASSED,
+            diagnosticNote = "Tono limpio detectado en salida principal",
+            onRunAutoTest = {},
+            onMarkFailed = {},
+            onMarkPassed = {},
+            onClose = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Audio - Runner micrófono con estática")
+@Composable
+private fun MicrophoneAutoRunnerStaticPreview() {
+    HardwareTesterTheme {
+        MicrophoneAutoRunnerContent(
+            phase = MicCapturePhase.READY_TO_PLAY,
+            result = AudioSubTestStatus.PENDING,
+            peakDb = -14,
+            minPeakDb = -35,
+            possibleStaticDetected = true,
+            hasListenedToSample = false,
+            statusMessage = null,
+            onRecordClick = {},
+            onPlayClick = {},
+            onMarkFailed = {},
+            onMarkPassed = {},
+            onClose = {}
+        )
     }
 }

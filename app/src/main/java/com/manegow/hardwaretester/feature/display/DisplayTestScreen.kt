@@ -7,7 +7,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -16,31 +15,53 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.CheckCircleOutline
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Gradient
+import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Pinch
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -56,10 +77,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -68,6 +94,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.manegow.hardwaretester.core.model.TestStatus
+import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 
 @Composable
 fun DisplayTestScreen(
@@ -166,8 +193,13 @@ fun DisplayTestScreen(
                 DisplaySubTestType.CHECKERBOARD -> viewModel.openCheckerboardRunner()
             }
         },
-        onMarkModulePassed = { viewModel.markModuleResult(TestStatus.PASSED) },
-        onMarkModuleFailed = { viewModel.markModuleResult(TestStatus.FAILED) }
+        onMarkModulePassed = {
+            viewModel.markModuleResult(TestStatus.PASSED)
+            onNavigateBack()
+        },
+        onMarkModuleFailed = {
+            viewModel.markModuleResult(TestStatus.FAILED)
+        }
     )
 }
 
@@ -198,14 +230,44 @@ private fun DisplaySelectorContent(
     onMarkModulePassed: () -> Unit,
     onMarkModuleFailed: () -> Unit
 ) {
+    val totalSubTests = state.resolvedItems.size.coerceAtLeast(1)
+    val reviewedCount = state.resolvedItems.count { it.status != SubTestStatus.PENDING }
+    val pendingCount = (state.resolvedItems.size - reviewedCount).coerceAtLeast(0)
+    val progress = reviewedCount.toFloat() / totalSubTests.toFloat()
+
+    val moduleStatusLabel = when (state.lastRecordedStatus) {
+        TestStatus.UNTESTED -> "Sin registrar"
+        TestStatus.PASSED -> "Aprobado"
+        TestStatus.FAILED -> "Con falla"
+    }
+
     Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Pantalla y Táctil") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                title = {
+                    Column {
+                        Text(
+                            text = "Pantalla y Táctil",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "Estado en sesión: $moduleStatusLabel",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = "Regresar"
                         )
                     }
@@ -213,7 +275,7 @@ private fun DisplaySelectorContent(
                 actions = {
                     IconButton(onClick = onResetAll) {
                         Icon(
-                            imageVector = Icons.Default.Refresh,
+                            imageVector = Icons.Rounded.Refresh,
                             contentDescription = "Reiniciar pruebas de pantalla"
                         )
                     }
@@ -233,79 +295,202 @@ private fun DisplaySelectorContent(
                 contentPadding = PaddingValues(bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item {
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                item(key = "display_summary") {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    ) {
                         Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Text(
-                                text = "Completadas: ${state.passedCount}/${state.resolvedItems.size} • Fallas: ${state.failedCount}",
-                                style = MaterialTheme.typography.titleMedium
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Pruebas de panel y táctil",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "$reviewedCount / ${state.resolvedItems.size} revisadas",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp),
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
                             )
-                            Text(
-                                text = "Toca Probar en cada revisión para inspeccionar el panel o el táctil.",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                DisplayCounterPill(
+                                    label = "OK",
+                                    count = state.passedCount,
+                                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                DisplayCounterPill(
+                                    label = "Falla",
+                                    count = state.failedCount,
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                DisplayCounterPill(
+                                    label = "Pendientes",
+                                    count = pendingCount,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 }
 
                 items(state.resolvedItems, key = { it.type.name }) { item ->
-                    val statusText = when (item.status) {
-                        SubTestStatus.PASSED -> "Completado"
-                        SubTestStatus.FAILED -> "Con falla"
-                        SubTestStatus.PENDING -> "Pendiente"
+                    val (statusLabel, badgeContainer, badgeContent, statusIcon) = when (item.status) {
+                        SubTestStatus.PASSED -> DisplayBadgeStyle(
+                            label = "OK",
+                            container = MaterialTheme.colorScheme.primaryContainer,
+                            content = MaterialTheme.colorScheme.onPrimaryContainer,
+                            icon = Icons.Rounded.CheckCircle
+                        )
+                        SubTestStatus.FAILED -> DisplayBadgeStyle(
+                            label = "Falla",
+                            container = MaterialTheme.colorScheme.errorContainer,
+                            content = MaterialTheme.colorScheme.onErrorContainer,
+                            icon = Icons.Rounded.Error
+                        )
+                        SubTestStatus.PENDING -> DisplayBadgeStyle(
+                            label = "Pendiente",
+                            container = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            content = MaterialTheme.colorScheme.onSurfaceVariant,
+                            icon = Icons.Outlined.RadioButtonUnchecked
+                        )
                     }
 
-                    Card(modifier = Modifier.fillMaxWidth()) {
+                    val cleanDetail = item.detailText.trim().takeIf {
+                        item.status != SubTestStatus.PENDING && it.isNotEmpty()
+                    }
+
+                    Card(
+                        onClick = { onStartSubTest(item.type) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        )
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier.size(42.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = subTestIcon(item.type),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
                                     text = item.type.title,
-                                    style = MaterialTheme.typography.titleMedium
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
-                                    text = if (item.detailText.isNotBlank()) {
-                                        "$statusText • ${item.detailText}"
-                                    } else {
-                                        statusText
-                                    },
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = badgeContainer
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = statusIcon,
+                                                contentDescription = null,
+                                                tint = badgeContent,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = statusLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Medium,
+                                                color = badgeContent
+                                            )
+                                        }
+                                    }
+
+                                    if (cleanDetail != null) {
+                                        Text(
+                                            text = cleanDetail,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
 
                             Button(
                                 onClick = { onStartSubTest(item.type) },
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.PlayArrow,
+                                    imageVector = Icons.Rounded.PlayArrow,
                                     contentDescription = null,
-                                    modifier = Modifier.padding(end = 4.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
+                                Spacer(modifier = Modifier.width(4.dp))
                                 Text("Probar")
                             }
                         }
                     }
                 }
-
-                item {
-                    Text(
-                        text = "Registro general del módulo: ${state.lastRecordedStatus.name}",
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -313,18 +498,84 @@ private fun DisplaySelectorContent(
             ) {
                 OutlinedButton(
                     onClick = onMarkModuleFailed,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Marcar falla")
+                    Icon(
+                        imageVector = Icons.Outlined.ErrorOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Con falla")
                 }
                 Button(
                     onClick = onMarkModulePassed,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Marcar aprobado")
+                    Icon(
+                        imageVector = Icons.Outlined.CheckCircleOutline,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Funcionó")
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DisplayCounterPill(
+    label: String,
+    count: Int,
+    containerColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = containerColor
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = contentColor
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+private data class DisplayBadgeStyle(
+    val label: String,
+    val container: Color,
+    val content: Color,
+    val icon: ImageVector
+)
+
+private fun subTestIcon(type: DisplaySubTestType): ImageVector {
+    return when (type) {
+        DisplaySubTestType.SOLID_COLORS -> Icons.Outlined.Palette
+        DisplaySubTestType.TOUCH_GRID -> Icons.Outlined.GridView
+        DisplaySubTestType.MULTI_TOUCH -> Icons.Outlined.Pinch
+        DisplaySubTestType.REFRESH_RATE -> Icons.Outlined.Speed
+        DisplaySubTestType.SWEEP_GRADIENT -> Icons.Outlined.Gradient
+        DisplaySubTestType.CHECKERBOARD -> Icons.Outlined.GridOn
     }
 }
 
@@ -339,9 +590,9 @@ private fun SolidColorRunnerOverlay(
 ) {
     val contentColor = if (step.usesLightForeground) Color.White else Color.Black
     val pillBg = if (step.usesLightForeground) {
-        Color.Black.copy(alpha = 0.35f)
+        Color.Black.copy(alpha = 0.42f)
     } else {
-        Color.White.copy(alpha = 0.55f)
+        Color.White.copy(alpha = 0.65f)
     }
     var controlsVisible by remember { mutableStateOf(true) }
 
@@ -349,7 +600,9 @@ private fun SolidColorRunnerOverlay(
         modifier = Modifier
             .fillMaxSize()
             .background(step.color)
-            .clickable(onClick = onNextColor)
+            .pointerInput(onNextColor) {
+                detectTapGestures { onNextColor() }
+            }
     ) {
         Column(
             modifier = Modifier
@@ -366,59 +619,92 @@ private fun SolidColorRunnerOverlay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
+                    onClick = onNextColor,
                     color = pillBg,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.clickable(onClick = onNextColor)
+                    contentColor = contentColor,
+                    shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
-                        text = "${step.label} ($stepNumber/$totalSteps) • Toca pantalla",
-                        color = contentColor,
+                        text = "${step.label} ($stepNumber/$totalSteps) • Siguiente",
                         style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
 
                 Surface(
+                    onClick = { controlsVisible = !controlsVisible },
                     color = pillBg,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.clickable { controlsVisible = !controlsVisible }
+                    contentColor = contentColor,
+                    shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text(
-                        text = if (controlsVisible) "Ocultar" else "Controles",
-                        color = contentColor,
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (controlsVisible) {
+                                Icons.Outlined.VisibilityOff
+                            } else {
+                                Icons.Outlined.Visibility
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (controlsVisible) "Ocultar" else "Controles",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
                 }
             }
 
             if (controlsVisible) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(
+                        onClick = onMarkFailed,
                         color = pillBg,
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.clickable(onClick = onMarkFailed)
+                        contentColor = contentColor,
+                        shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text(
-                            text = "Marcar falla",
-                            color = contentColor,
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ErrorOutline,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Marcar falla",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
+
                     Surface(
+                        onClick = onExit,
                         color = pillBg,
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.clickable(onClick = onExit)
+                        contentColor = contentColor,
+                        shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text(
-                            text = "Salir",
-                            color = contentColor,
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Salir",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
                 }
             }
@@ -448,9 +734,7 @@ private fun TouchGridRunnerOverlay(
         return row * config.gridColumns + col
     }
 
-    Box(
-        modifier = Modifier.fillMaxSize()
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -479,7 +763,7 @@ private fun TouchGridRunnerOverlay(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxSize()
+                                .fillMaxHeight()
                                 .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
                                 .background(
                                     if (isTouched) {
@@ -505,8 +789,8 @@ private fun TouchGridRunnerOverlay(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-                shape = MaterialTheme.shapes.small
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                shape = RoundedCornerShape(10.dp)
             ) {
                 Text(
                     text = if (allCovered) {
@@ -515,31 +799,33 @@ private fun TouchGridRunnerOverlay(
                         "Táctil: ${touchedCellIndices.size}/${config.totalCells}"
                     },
                     style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.78f),
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.clickable(onClick = onMarkFailed)
+                    onClick = onMarkFailed,
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f),
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
                         text = "Falla",
                         style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
                 Surface(
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.88f),
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.clickable(onClick = onDone)
+                    onClick = onDone,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.95f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
                         text = "Listo",
                         style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                     )
                 }
             }
@@ -591,7 +877,6 @@ private fun MultiTouchRunnerOverlay(
                     }
                 }
             }
-
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val radiusPx = 44.dp.toPx()
@@ -605,61 +890,57 @@ private fun MultiTouchRunnerOverlay(
                     color = Color(0xFF4FC3F7),
                     radius = radiusPx,
                     center = pos,
-                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx())
+                    style = Stroke(width = 3.dp.toPx())
                 )
             }
         }
 
-        Column(
+        Row(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .displayCutoutPadding()
                 .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                color = Color.Black.copy(alpha = 0.75f),
+                shape = RoundedCornerShape(10.dp)
             ) {
+                Text(
+                    text = "Activos: ${activePointers.size} • Máx: $maxSimultaneousTouches (mín. $minPointers)",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                )
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
-                    color = Color.Black.copy(alpha = 0.72f),
-                    shape = MaterialTheme.shapes.small
+                    onClick = onMarkFailed,
+                    color = Color.Black.copy(alpha = 0.75f),
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
-                        text = "Activos: ${activePointers.size} • Máx: $maxSimultaneousTouches (mín. $minPointers)",
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        text = "Falla",
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        color = Color.Black.copy(alpha = 0.72f),
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.clickable(onClick = onMarkFailed)
-                    ) {
-                        Text(
-                            text = "Falla",
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
-                    }
-                    Surface(
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.clickable(onClick = onDone)
-                    ) {
-                        Text(
-                            text = "Listo",
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
+                Surface(
+                    onClick = onDone,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        text = "Listo",
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                    )
                 }
             }
         }
@@ -719,9 +1000,13 @@ private fun RefreshRateRunnerOverlay(
         ) {
             Text(
                 text = "Tasa de refresco (Hz / FPS)",
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
             )
-            OutlinedButton(onClick = onMarkFailed) {
+            OutlinedButton(
+                onClick = onMarkFailed,
+                shape = RoundedCornerShape(10.dp)
+            ) {
                 Text("Falla")
             }
         }
@@ -733,17 +1018,20 @@ private fun RefreshRateRunnerOverlay(
         ) {
             Text(
                 text = if (measuredHz > 0) "$measuredHz Hz" else "Midiendo...",
-                style = MaterialTheme.typography.displayMedium
+                style = MaterialTheme.typography.displayMedium,
+                fontWeight = FontWeight.Bold
             )
             Text(
                 text = "Muestras de cuadro: $samplesCount",
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
         Button(
             onClick = onDone,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp)
         ) {
             Text("Listo")
         }
@@ -802,39 +1090,40 @@ private fun SweepRunnerOverlay(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = Color.Black.copy(alpha = 0.65f),
-                shape = MaterialTheme.shapes.small
+                color = Color.Black.copy(alpha = 0.70f),
+                shape = RoundedCornerShape(10.dp)
             ) {
                 Text(
                     text = if (sweepCompleted) "Barrido completado" else "Observando barrido...",
                     color = Color.White,
                     style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
-                    color = Color.Black.copy(alpha = 0.65f),
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.clickable(onClick = onMarkFailed)
+                    onClick = onMarkFailed,
+                    color = Color.Black.copy(alpha = 0.70f),
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
                         text = "Falla",
-                        color = Color.White,
                         style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
                 Surface(
+                    onClick = onDone,
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.clickable(onClick = onDone)
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
                         text = "Listo",
                         style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                     )
                 }
             }
@@ -879,42 +1168,132 @@ private fun CheckerboardRunnerOverlay(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = Color.Black.copy(alpha = 0.72f),
-                shape = MaterialTheme.shapes.small
+                color = Color.Black.copy(alpha = 0.75f),
+                shape = RoundedCornerShape(10.dp)
             ) {
                 Text(
                     text = "Patrón ${columns}x${rows}",
                     color = Color.White,
                     style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
-                    color = Color.Black.copy(alpha = 0.72f),
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.clickable(onClick = onMarkFailed)
+                    onClick = onMarkFailed,
+                    color = Color.Black.copy(alpha = 0.75f),
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
                         text = "Falla",
-                        color = Color.White,
                         style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
                 }
                 Surface(
+                    onClick = onDone,
                     color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.clickable(onClick = onDone)
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
                         text = "Listo",
                         style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                     )
                 }
             }
         }
+    }
+}
+
+@Preview(showBackground = true, name = "Pantalla - Selector inicial")
+@Composable
+private fun DisplaySelectorInitialPreview() {
+    HardwareTesterTheme {
+        DisplaySelectorContent(
+            state = DisplayUiState(),
+            onNavigateBack = {},
+            onResetAll = {},
+            onStartSubTest = {},
+            onMarkModulePassed = {},
+            onMarkModuleFailed = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Pantalla - Con resultados")
+@Composable
+private fun DisplaySelectorWithResultsPreview() {
+    HardwareTesterTheme {
+        DisplaySelectorContent(
+            state = DisplayUiState(
+                visitedSolidColors = SolidColorStep.entries.toSet(),
+                touchedCellIndices = (0 until DisplayTouchConfig().totalCells).toSet(),
+                maxSimultaneousTouches = 4,
+                measuredHz = 120,
+                refreshSampleCount = 24,
+                sweepCompleted = true,
+                checkerboardInspected = true,
+                manualOverrides = mapOf(
+                    DisplaySubTestType.MULTI_TOUCH to SubTestStatus.FAILED
+                ),
+                lastRecordedStatus = TestStatus.FAILED
+            ),
+            onNavigateBack = {},
+            onResetAll = {},
+            onStartSubTest = {},
+            onMarkModulePassed = {},
+            onMarkModuleFailed = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Runner - Colores sólidos")
+@Composable
+private fun SolidColorRunnerPreview() {
+    HardwareTesterTheme {
+        SolidColorRunnerOverlay(
+            step = SolidColorStep.entries.first(),
+            stepNumber = 1,
+            totalSteps = SolidColorStep.entries.size,
+            onNextColor = {},
+            onMarkFailed = {},
+            onExit = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Runner - Cuadrícula táctil")
+@Composable
+private fun TouchGridRunnerPreview() {
+    val config = DisplayTouchConfig()
+    val partialTouches = (0 until config.totalCells / 2).toSet()
+
+    HardwareTesterTheme {
+        TouchGridRunnerOverlay(
+            config = config,
+            touchedCellIndices = partialTouches,
+            allCovered = false,
+            onMarkCell = {},
+            onMarkFailed = {},
+            onDone = {}
+        )
+    }
+}
+
+@Preview(showBackground = true, name = "Runner - Tasa de refresco")
+@Composable
+private fun RefreshRateRunnerPreview() {
+    HardwareTesterTheme {
+        RefreshRateRunnerOverlay(
+            measuredHz = 120,
+            samplesCount = 24,
+            onSample = { _, _ -> },
+            onMarkFailed = {},
+            onDone = {}
+        )
     }
 }

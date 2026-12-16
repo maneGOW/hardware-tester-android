@@ -1,12 +1,19 @@
 package com.manegow.hardwaretester.feature.battery
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import androidx.core.content.ContextCompat
 import com.manegow.hardwaretester.core.dispatchers.AppDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 
 data class BatteryReading(
@@ -20,6 +27,7 @@ data class BatteryReading(
 
 interface BatteryReader {
     suspend fun readBattery(): BatteryReading?
+    fun observeBattery(): Flow<BatteryReading>
 }
 
 class AndroidBatteryReader @Inject constructor(
@@ -32,18 +40,49 @@ class AndroidBatteryReader @Inject constructor(
             null,
             IntentFilter(Intent.ACTION_BATTERY_CHANGED)
         ) ?: return@withContext null
+        intent.toBatteryReading()
+    }
 
-        val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-        val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+    override fun observeBattery(): Flow<BatteryReading> = callbackFlow {
+        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+
+        context.registerReceiver(null, filter)?.toBatteryReading()?.let { initial ->
+            trySend(initial)
+        }
+
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                val reading = intent?.toBatteryReading() ?: return
+                trySend(reading)
+            }
+        }
+
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            filter,
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+
+        awaitClose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+        .distinctUntilChanged()
+        .flowOn(dispatchers.io)
+
+    private fun Intent.toBatteryReading(): BatteryReading {
+        val level = getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
         val levelPercent = if (level >= 0) ((level * 100f) / scale).toInt() else 0
 
-        val voltageMv = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
+        val voltageMv = getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
         val voltageVolts = if (voltageMv > 0) voltageMv / 1000f else 0f
 
-        val tempDeciC = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+        val tempDeciC = getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
         val temperatureCelsius = if (tempDeciC != Int.MIN_VALUE) tempDeciC / 10f else 0f
 
-        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
+        val status = getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
         val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
                 status == BatteryManager.BATTERY_STATUS_FULL
 
@@ -55,7 +94,7 @@ class AndroidBatteryReader @Inject constructor(
             else -> "Desconocido"
         }
 
-        val health = intent.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN)
+        val health = getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN)
         val healthLabel = when (health) {
             BatteryManager.BATTERY_HEALTH_GOOD -> "Buena"
             BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Sobrecalentamiento"
@@ -65,7 +104,7 @@ class AndroidBatteryReader @Inject constructor(
             else -> "Desconocida"
         }
 
-        BatteryReading(
+        return BatteryReading(
             levelPercent = levelPercent,
             voltageVolts = voltageVolts,
             temperatureCelsius = temperatureCelsius,

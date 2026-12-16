@@ -30,6 +30,10 @@ class SensorsViewModel @Inject constructor(
     val uiState: StateFlow<SensorsUiState> = _uiState.asStateFlow()
 
     private var observingJob: Job? = null
+    private var latestRawSnapshot: GuidedSensorsSnapshot? = null
+    private var armedGuidedSensors = setOf<SensorTestType>()
+    private var activeGuidedSensor: SensorTestType? = null
+    private var unlockedAfterEntry = setOf<SensorTestType>()
 
     init {
         startObserving()
@@ -37,10 +41,17 @@ class SensorsViewModel @Inject constructor(
 
     fun startObserving() {
         observingJob?.cancel()
+        armedGuidedSensors = emptySet()
+        activeGuidedSensor = null
+        latestRawSnapshot = null
+        unlockedAfterEntry = emptySet()
+        sensorsReader.resetMeasurements()
+
         observingJob = viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     isLoading = true,
+                    snapshot = null,
                     manualOverrides = emptyMap(),
                     errorMessage = null
                 )
@@ -54,16 +65,44 @@ class SensorsViewModel @Inject constructor(
                         )
                     }
                 }
-                .collect { snapshot ->
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            snapshot = snapshot,
-                            errorMessage = null
-                        )
-                    }
+                .collect { rawSnapshot ->
+                    latestRawSnapshot = rawSnapshot
+                    publishFilteredSnapshot()
                 }
         }
+    }
+
+    fun enterGuidedSensor(type: SensorTestType) {
+        activeGuidedSensor = type
+        armedGuidedSensors = armedGuidedSensors + type
+        unlockedAfterEntry = unlockedAfterEntry - type
+        sensorsReader.resetMeasurements()
+
+        _uiState.update { current ->
+            val resetItems = current.snapshot?.items?.map { item ->
+                if (item.type == type && item.isAvailable && item.status != IndividualSensorStatus.UNAVAILABLE) {
+                    item.copy(
+                        progressFraction = 0f,
+                        status = IndividualSensorStatus.PENDING
+                    )
+                } else {
+                    item
+                }
+            }
+            current.copy(
+                snapshot = resetItems?.let { GuidedSensorsSnapshot(it) },
+                manualOverrides = current.manualOverrides - type
+            )
+        }
+    }
+
+    fun exitGuidedSensor() {
+        activeGuidedSensor = null
+        publishFilteredSnapshot()
+    }
+
+    fun restartGuidedSensor(type: SensorTestType) {
+        enterGuidedSensor(type)
     }
 
     fun markSensorFailed(type: SensorTestType) {
@@ -104,5 +143,40 @@ class SensorsViewModel @Inject constructor(
             details = details
         )
         _uiState.update { it.copy(lastRecordedStatus = status) }
+    }
+
+    private fun publishFilteredSnapshot() {
+        val raw = latestRawSnapshot ?: return
+        val filteredItems = raw.items.map { item ->
+            if (!item.isAvailable || item.status == IndividualSensorStatus.UNAVAILABLE) {
+                item
+            } else if (item.type !in armedGuidedSensors) {
+                item.copy(
+                    progressFraction = 0f,
+                    status = IndividualSensorStatus.PENDING
+                )
+            } else {
+                if (activeGuidedSensor == item.type && item.progressFraction > 0.02f) {
+                    unlockedAfterEntry = unlockedAfterEntry + item.type
+                }
+
+                if (item.type in unlockedAfterEntry) {
+                    item
+                } else {
+                    item.copy(
+                        progressFraction = 0f,
+                        status = IndividualSensorStatus.PENDING
+                    )
+                }
+            }
+        }
+
+        _uiState.update {
+            it.copy(
+                isLoading = false,
+                snapshot = GuidedSensorsSnapshot(items = filteredItems),
+                errorMessage = null
+            )
+        }
     }
 }
