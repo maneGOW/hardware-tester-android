@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Acceso a red para anuncios y facturación en Play Store -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- Estado de red (Wi-Fi y datos móviles) -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -30,8 +33,6 @@
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
 
-
-
     <application
         android:name=".HardwareTesterApp"
         android:allowBackup="true"
@@ -42,6 +43,11 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.HardwareTester">
+
+        <!-- ID de aplicación de AdMob (ID de prueba para desarrollo) -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713" />
 
         <activity
             android:name=".MainActivity"

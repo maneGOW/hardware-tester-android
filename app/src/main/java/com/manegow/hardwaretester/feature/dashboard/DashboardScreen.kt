@@ -63,6 +63,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.manegow.hardwaretester.core.ads.AdPlacementPolicy
+import com.manegow.hardwaretester.core.ads.AdScreenSlot
+import com.manegow.hardwaretester.core.ads.AdsManager
+import com.manegow.hardwaretester.core.ads.HardwareAdBanner
 import com.manegow.hardwaretester.core.model.DiagnosticResult
 import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.model.TestStatus
@@ -72,12 +76,16 @@ import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 fun DashboardScreen(
     onModuleClick: (HardwareModule) -> Unit,
     onSettingsClick: () -> Unit,
+    adsRemoved: Boolean = false,
+    bannerAdUnitId: String = AdsManager.TEST_BANNER_AD_UNIT_ID,
     viewModel: DashboardViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     DashboardContent(
         state = state,
+        adsRemoved = adsRemoved,
+        bannerAdUnitId = bannerAdUnitId,
         onModuleClick = onModuleClick,
         onSettingsClick = onSettingsClick,
         onResetClick = viewModel::resetSession
@@ -91,11 +99,18 @@ fun DashboardContent(
     onModuleClick: (HardwareModule) -> Unit,
     onSettingsClick: () -> Unit,
     onResetClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    adsRemoved: Boolean = false,
+    bannerAdUnitId: String = AdsManager.TEST_BANNER_AD_UNIT_ID
 ) {
     val nextPendingModule = state.items.firstOrNull { it.status == TestStatus.UNTESTED }?.module
     val hasAnyResult = state.items.any { it.status != TestStatus.UNTESTED }
     var showResetDialog by remember { mutableStateOf(false) }
+
+    val showBanner = AdPlacementPolicy.canShowBanner(
+        slot = AdScreenSlot.DASHBOARD,
+        adsRemoved = adsRemoved
+    )
 
     if (showResetDialog) {
         AlertDialog(
@@ -168,6 +183,15 @@ fun DashboardContent(
                     }
                 }
             )
+        },
+        bottomBar = {
+            if (showBanner) {
+                HardwareAdBanner(
+                    slot = AdScreenSlot.DASHBOARD,
+                    adUnitId = bannerAdUnitId,
+                    adsRemoved = adsRemoved
+                )
+            }
         }
     ) { innerPadding ->
         LazyColumn(
