@@ -35,6 +35,7 @@ object AdPlacementPolicy {
             is AppRoute.Dashboard -> AdScreenSlot.DASHBOARD
             is AppRoute.Settings -> AdScreenSlot.SETTINGS
             is AppRoute.Splash,
+            is AppRoute.OnBoarding,
             is AppRoute.ModuleDetail -> null
         }
     }

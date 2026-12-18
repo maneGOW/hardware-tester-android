@@ -38,6 +38,7 @@ import com.manegow.hardwaretester.core.billing.BillingManager
 import com.manegow.hardwaretester.core.billing.UserEntitlements
 import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.navigation.AppRoute
+import com.manegow.hardwaretester.core.preferences.OnBoardingPreferences
 import com.manegow.hardwaretester.feature.audio.AudioTestScreen
 import com.manegow.hardwaretester.feature.battery.BatteryTestScreen
 import com.manegow.hardwaretester.feature.cameras.CamerasScreen
@@ -46,9 +47,9 @@ import com.manegow.hardwaretester.feature.dashboard.DashboardContent
 import com.manegow.hardwaretester.feature.dashboard.DashboardScreen
 import com.manegow.hardwaretester.feature.dashboard.DashboardUiState
 import com.manegow.hardwaretester.feature.display.DisplayTestScreen
+import com.manegow.hardwaretester.feature.onboarding.OnboardingScreen
 import com.manegow.hardwaretester.feature.sensors.SensorsTestScreen
 import com.manegow.hardwaretester.feature.settings.SettingsScreen
-import com.manegow.hardwaretester.feature.splash.SplashScreen
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 import com.manegow.hardwaretester.ui.theme.ThemeMode
 import com.manegow.hardwaretester.ui.theme.ThemePreferences
@@ -66,8 +67,8 @@ class MainActivity : ComponentActivity() {
     lateinit var billingManager: BillingManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         installSplashScreen()
+        super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         adsManager.initializeIfNeeded()
         billingManager.startConnectionIfNeeded()
@@ -156,16 +157,27 @@ fun HardwareTesterNavHost(
     onRemoveAdsClick: () -> Unit = {},
     onRestorePurchasesClick: () -> Unit = {}
 ) {
+    val context = LocalContext.current
+    val onboardingPreferences = remember(context) { OnBoardingPreferences(context) }
+    val startDestination = remember(onboardingPreferences) {
+        if (onboardingPreferences.isOnboardingCompleted()) {
+            AppRoute.Dashboard
+        } else {
+            AppRoute.OnBoarding
+        }
+    }
     val navController = rememberNavController()
+
     NavHost(
         navController = navController,
-        startDestination = AppRoute.Dashboard
+        startDestination = startDestination
     ) {
-        composable<AppRoute.Splash> {
-            SplashScreen(
-                onFinished = {
+        composable<AppRoute.OnBoarding> {
+            OnboardingScreen(
+                onFinish = {
+                    onboardingPreferences.setOnboardingCompleted(true)
                     navController.navigate(AppRoute.Dashboard) {
-                        popUpTo<AppRoute.Splash> { inclusive = true }
+                        popUpTo<AppRoute.OnBoarding> { inclusive = true }
                         launchSingleTop = true
                     }
                 }
