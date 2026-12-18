@@ -6,6 +6,9 @@ import kotlinx.serialization.Serializable
 sealed interface AppRoute {
 
     @Serializable
+    data object OnBoarding: AppRoute
+
+    @Serializable
     data object Settings: AppRoute
 
     @Serializable
