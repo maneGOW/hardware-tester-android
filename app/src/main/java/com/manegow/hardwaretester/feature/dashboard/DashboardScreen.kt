@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -140,6 +141,7 @@ fun DashboardContent(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -186,11 +188,17 @@ fun DashboardContent(
         },
         bottomBar = {
             if (showBanner) {
-                HardwareAdBanner(
-                    slot = AdScreenSlot.DASHBOARD,
-                    adUnitId = bannerAdUnitId,
-                    adsRemoved = adsRemoved
-                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    HardwareAdBanner(
+                        slot = AdScreenSlot.DASHBOARD,
+                        adUnitId = bannerAdUnitId,
+                        adsRemoved = adsRemoved,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -277,7 +285,8 @@ private fun SessionSummaryCard(
                     .fillMaxWidth()
                     .height(8.dp)
                     .semantics {
-                        contentDescription = "Progreso del diagnóstico: $completedCount de ${state.totalCount} módulos completados"
+                        contentDescription =
+                            "Progreso del diagnóstico: $completedCount de ${state.totalCount} módulos completados"
                     },
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
             )
@@ -391,12 +400,14 @@ private fun ModuleDiagnosticCard(
             content = MaterialTheme.colorScheme.onSurfaceVariant,
             icon = Icons.Outlined.RadioButtonUnchecked
         )
+
         TestStatus.PASSED -> QuadStatusStyle(
             label = "OK",
             container = MaterialTheme.colorScheme.primaryContainer,
             content = MaterialTheme.colorScheme.onPrimaryContainer,
             icon = Icons.Rounded.CheckCircle
         )
+
         TestStatus.FAILED -> QuadStatusStyle(
             label = "Falla",
             container = MaterialTheme.colorScheme.errorContainer,

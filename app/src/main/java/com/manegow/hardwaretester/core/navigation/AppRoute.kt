@@ -4,6 +4,14 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 sealed interface AppRoute {
+    @Serializable
+    data object OledRefresh: AppRoute
+    @Serializable
+    data object PixelFixer: AppRoute
+    @Serializable
+    data object SpeakerCleaner: AppRoute
+    @Serializable
+    data object Solutions: AppRoute
 
     @Serializable
     data object OnBoarding: AppRoute
