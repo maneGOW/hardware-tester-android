@@ -45,7 +45,7 @@ abstract class HardwareModuleBindings {
     @Binds
     @Singleton
     abstract fun bindAudioHardwareController(
-        imp: AndroidAudioHardwareController
+        impl: AndroidAudioHardwareController
     ): AudioHardwareController
 
     @Binds
@@ -66,6 +66,5 @@ abstract class HardwareModuleBindings {
         @Provides
         @JvmStatic
         fun provideDisplayTouchConfig(): DisplayTouchConfig = DisplayTouchConfig()
-
     }
 }

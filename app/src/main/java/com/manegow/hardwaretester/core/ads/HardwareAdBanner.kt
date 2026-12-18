@@ -23,7 +23,8 @@ fun HardwareAdBanner(
     slot: AdScreenSlot,
     adUnitId: String,
     adsRemoved: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    includeNavigationBarPadding: Boolean = false
 ) {
     if (!AdPlacementPolicy.canShowBanner(slot = slot, adsRemoved = adsRemoved)) {
         return
@@ -44,11 +45,17 @@ fun HardwareAdBanner(
         }
     }
 
+    val navBarModifier = if (includeNavigationBarPadding) {
+        Modifier.navigationBarsPadding()
+    } else {
+        Modifier
+    }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .then(navBarModifier)
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 1.dp
@@ -56,7 +63,7 @@ fun HardwareAdBanner(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 6.dp),
+                .padding(vertical = 2.dp),
             contentAlignment = Alignment.Center
         ) {
             AndroidView(factory = { adView })
