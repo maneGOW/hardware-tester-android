@@ -17,16 +17,6 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
-
-data class GuidedSensorsSnapshot(
-    val items: List<GuidedSensorItem>
-) {
-    val availableCount: Int get() = items.count { it.isAvailable }
-    val passedCount: Int get() = items.count { it.status == IndividualSensorStatus.PASSED }
-    val allAvailablePassed: Boolean
-        get() = availableCount > 0 && items.filter { it.isAvailable }.all { it.status == IndividualSensorStatus.PASSED }
-}
-
 interface SensorsReader {
     fun observeGuidedSensors(): Flow<GuidedSensorsSnapshot>
     fun resetMeasurements()
