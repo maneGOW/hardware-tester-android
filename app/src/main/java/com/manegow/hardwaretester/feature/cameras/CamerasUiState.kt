@@ -1,6 +1,7 @@
 package com.manegow.hardwaretester.feature.cameras
 
 import android.hardware.camera2.CameraCharacteristics
+import com.manegow.hardwaretester.core.model.HardwareTestState
 import com.manegow.hardwaretester.core.model.TestStatus
 
 data class CamerasUiState(
@@ -38,4 +39,13 @@ data class CamerasUiState(
 
     val failedCount: Int
         get() = resolvedItems.count { it.status == CameraSubTestStatus.FAILED }
+
+    val moduleTestState: HardwareTestState
+        get() = when {
+            isPreviewActive || isTorchOn -> HardwareTestState.RUNNING
+            lastRecordedStatus == TestStatus.PASSED -> HardwareTestState.PASSED
+            lastRecordedStatus == TestStatus.FAILED -> HardwareTestState.FAILED
+            failedCount > 0 || passedCount > 0 -> HardwareTestState.RUNNING
+            else -> HardwareTestState.IDLE
+        }
 }

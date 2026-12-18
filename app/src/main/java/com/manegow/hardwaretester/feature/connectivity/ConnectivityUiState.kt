@@ -1,5 +1,6 @@
 package com.manegow.hardwaretester.feature.connectivity
 
+import com.manegow.hardwaretester.core.model.HardwareTestState
 import com.manegow.hardwaretester.core.model.TestStatus
 
 data class ConnectivityUiState(
@@ -28,4 +29,13 @@ data class ConnectivityUiState(
 
     val failedCount: Int
         get() = resolvedItems.count { it.status == ConnectivitySubTestStatus.FAILED }
+
+    val moduleTestState: HardwareTestState
+        get() = when {
+            isScanning -> HardwareTestState.RUNNING
+            lastRecordedStatus == TestStatus.PASSED -> HardwareTestState.PASSED
+            lastRecordedStatus == TestStatus.FAILED -> HardwareTestState.FAILED
+            failedCount > 0 || passedCount > 0 -> HardwareTestState.RUNNING
+            else -> HardwareTestState.IDLE
+        }
 }

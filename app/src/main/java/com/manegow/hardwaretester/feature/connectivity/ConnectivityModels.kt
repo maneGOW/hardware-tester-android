@@ -1,7 +1,5 @@
 package com.manegow.hardwaretester.feature.connectivity
 
-import com.manegow.hardwaretester.core.model.TestStatus
-
 enum class ConnectivitySubTestType(
     val title: String,
     val instruction: String
@@ -36,4 +34,15 @@ data class ConnectivitySubTestItem(
     val detailText: String
 )
 
+data class SubTestCheckResult(
+    val status: ConnectivitySubTestStatus,
+    val detail: String,
+    val message: String? = null
+)
 
+data class ConnectivityScanReport(
+    val wifi: SubTestCheckResult,
+    val bluetooth: SubTestCheckResult,
+    val cellular: SubTestCheckResult,
+    val gps: SubTestCheckResult
+)

@@ -1,5 +1,6 @@
 package com.manegow.hardwaretester.feature.display
 
+import com.manegow.hardwaretester.core.model.HardwareTestState
 import com.manegow.hardwaretester.core.model.TestStatus
 
 enum class ActiveDisplayRunner {
@@ -98,7 +99,7 @@ data class DisplayUiState(
                         "Sin toques"
                     }
                 DisplaySubTestType.REFRESH_RATE ->
-                    if (measuredHz > 0) "Medido: ~$measuredHz Hz" else "Sin medición"
+                    if (measuredHz > 0) "Medido: $measuredHz Hz" else "Sin medición"
                 DisplaySubTestType.SWEEP_GRADIENT ->
                     if (sweepCompleted) "Barrido completado" else "Pendiente"
                 DisplaySubTestType.CHECKERBOARD ->
@@ -114,4 +115,14 @@ data class DisplayUiState(
 
     val passedCount: Int get() = resolvedItems.count { it.status == SubTestStatus.PASSED }
     val failedCount: Int get() = resolvedItems.count { it.status == SubTestStatus.FAILED }
+
+    val moduleTestState: HardwareTestState
+        get() = when {
+            activeRunner != ActiveDisplayRunner.NONE -> HardwareTestState.RUNNING
+            lastRecordedStatus == TestStatus.PASSED -> HardwareTestState.PASSED
+            lastRecordedStatus == TestStatus.FAILED -> HardwareTestState.FAILED
+            failedCount > 0 || passedCount > 0 || visitedSolidColors.isNotEmpty() || touchedCellIndices.isNotEmpty() ->
+                HardwareTestState.RUNNING
+            else -> HardwareTestState.IDLE
+        }
 }

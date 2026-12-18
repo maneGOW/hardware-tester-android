@@ -21,19 +21,3 @@ enum class SensorTestType(
         instruction = "Acerca y aleja la mano frente a la zona superior (cerca del auricular)."
     )
 }
-
-enum class IndividualSensorStatus {
-    UNAVAILABLE,
-    PENDING,
-    PASSED,
-    FAILED
-}
-
-data class GuidedSensorItem(
-    val type: SensorTestType,
-    val isAvailable: Boolean,
-    val latestReadingText: String,
-    val progressFraction: Float,
-    val thresholdDescription: String,
-    val status: IndividualSensorStatus
-)

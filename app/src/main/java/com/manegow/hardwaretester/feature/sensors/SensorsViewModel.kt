@@ -8,17 +8,20 @@ import com.manegow.hardwaretester.core.model.TestStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 @HiltViewModel
 class SensorsViewModel @Inject constructor(
     private val sensorsReader: SensorsReader,
-    private val sessionRepository: DiagnosticSessionRepository
+    private val sessionRepository: DiagnosticSessionRepository,
+    private val thresholds: SensorThresholdsConfig = SensorThresholdsConfig()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -30,38 +33,45 @@ class SensorsViewModel @Inject constructor(
     val uiState: StateFlow<SensorsUiState> = _uiState.asStateFlow()
 
     private var observingJob: Job? = null
+    private var guidedTimeoutJob: Job? = null
     private var latestRawSnapshot: GuidedSensorsSnapshot? = null
-    private var armedGuidedSensors = setOf<SensorTestType>()
-    private var activeGuidedSensor: SensorTestType? = null
-    private var unlockedAfterEntry = setOf<SensorTestType>()
 
     init {
+        viewModelScope.launch {
+            sessionRepository.results.collect { results ->
+                val status = results[HardwareModule.SENSORS]?.status ?: TestStatus.UNTESTED
+                _uiState.update { it.copy(lastRecordedStatus = status) }
+            }
+        }
         startObserving()
     }
 
     fun startObserving() {
         observingJob?.cancel()
-        armedGuidedSensors = emptySet()
-        activeGuidedSensor = null
+        guidedTimeoutJob?.cancel()
         latestRawSnapshot = null
-        unlockedAfterEntry = emptySet()
         sensorsReader.resetMeasurements()
 
+        _uiState.update { current ->
+            current.copy(
+                isLoading = true,
+                snapshot = null,
+                activeGuidedSensor = null,
+                armedGuidedSensors = emptySet(),
+                unlockedSensors = emptySet(),
+                manualOverrides = emptyMap(),
+                isGuidedSensorStalled = false,
+                errorReason = null
+            )
+        }
+
         observingJob = viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    isLoading = true,
-                    snapshot = null,
-                    manualOverrides = emptyMap(),
-                    errorMessage = null
-                )
-            }
             sensorsReader.observeGuidedSensors()
                 .catch {
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            errorMessage = "No se pudieron leer las pruebas de sensores"
+                            errorReason = SensorErrorReason.READ_INTERRUPTED
                         )
                     }
                 }
@@ -73,31 +83,40 @@ class SensorsViewModel @Inject constructor(
     }
 
     fun enterGuidedSensor(type: SensorTestType) {
-        activeGuidedSensor = type
-        armedGuidedSensors = armedGuidedSensors + type
-        unlockedAfterEntry = unlockedAfterEntry - type
         sensorsReader.resetMeasurements()
-
         _uiState.update { current ->
             val resetItems = current.snapshot?.items?.map { item ->
                 if (item.type == type && item.isAvailable && item.status != IndividualSensorStatus.UNAVAILABLE) {
                     item.copy(
+                        latestReadingText = "",
                         progressFraction = 0f,
-                        status = IndividualSensorStatus.PENDING
+                        status = IndividualSensorStatus.PENDING,
+                        lastEventTimestampMs = null
                     )
                 } else {
                     item
                 }
             }
             current.copy(
+                activeGuidedSensor = type,
+                armedGuidedSensors = current.armedGuidedSensors + type,
+                unlockedSensors = current.unlockedSensors - type,
                 snapshot = resetItems?.let { GuidedSensorsSnapshot(it) },
-                manualOverrides = current.manualOverrides - type
+                manualOverrides = current.manualOverrides - type,
+                isGuidedSensorStalled = false
             )
         }
+        armGuidedTimeout(type)
     }
 
     fun exitGuidedSensor() {
-        activeGuidedSensor = null
+        guidedTimeoutJob?.cancel()
+        _uiState.update {
+            it.copy(
+                activeGuidedSensor = null,
+                isGuidedSensorStalled = false
+            )
+        }
         publishFilteredSnapshot()
     }
 
@@ -106,11 +125,13 @@ class SensorsViewModel @Inject constructor(
     }
 
     fun markSensorFailed(type: SensorTestType) {
+        guidedTimeoutJob?.cancel()
         _uiState.update { current ->
             val currentStatus = current.resolvedItems.find { it.type == type }?.status
             if (currentStatus == IndividualSensorStatus.UNAVAILABLE) return@update current
             current.copy(
-                manualOverrides = current.manualOverrides + (type to IndividualSensorStatus.FAILED)
+                manualOverrides = current.manualOverrides + (type to IndividualSensorStatus.FAILED),
+                isGuidedSensorStalled = false
             )
         }
     }
@@ -119,9 +140,13 @@ class SensorsViewModel @Inject constructor(
         _uiState.update { current ->
             current.copy(manualOverrides = current.manualOverrides - type)
         }
+        if (_uiState.value.activeGuidedSensor == type) {
+            armGuidedTimeout(type)
+        }
     }
 
     fun markModuleResult(status: TestStatus) {
+        guidedTimeoutJob?.cancel()
         val state = _uiState.value
         val items = state.resolvedItems
         val summary = if (items.isNotEmpty()) {
@@ -136,46 +161,84 @@ class SensorsViewModel @Inject constructor(
             item.type.name.lowercase() to "${item.status.name} (${item.latestReadingText})"
         }
 
-        sessionRepository.updateStatus(
-            module = HardwareModule.SENSORS,
-            status = status,
-            summary = summary,
-            details = details
-        )
-        _uiState.update { it.copy(lastRecordedStatus = status) }
+        viewModelScope.launch {
+            sessionRepository.updateStatus(
+                module = HardwareModule.SENSORS,
+                status = status,
+                summary = summary,
+                details = details
+            )
+            _uiState.update { it.copy(lastRecordedStatus = status) }
+        }
+    }
+
+    private fun armGuidedTimeout(type: SensorTestType) {
+        guidedTimeoutJob?.cancel()
+        val timeoutMs = thresholds.guidedSensorTimeoutMs.coerceAtLeast(1L)
+        guidedTimeoutJob = viewModelScope.launch {
+            delay(timeoutMs.milliseconds)
+            val current = _uiState.value
+            val targetItem = current.resolvedItems.find { it.type == type }
+            if (
+                current.activeGuidedSensor == type &&
+                targetItem != null &&
+                targetItem.isAvailable &&
+                targetItem.status == IndividualSensorStatus.PENDING &&
+                targetItem.progressFraction <= 0.02f
+            ) {
+                _uiState.update { it.copy(isGuidedSensorStalled = true) }
+            }
+        }
     }
 
     private fun publishFilteredSnapshot() {
         val raw = latestRawSnapshot ?: return
-        val filteredItems = raw.items.map { item ->
-            if (!item.isAvailable || item.status == IndividualSensorStatus.UNAVAILABLE) {
-                item
-            } else if (item.type !in armedGuidedSensors) {
-                item.copy(
-                    progressFraction = 0f,
-                    status = IndividualSensorStatus.PENDING
-                )
-            } else {
-                if (activeGuidedSensor == item.type && item.progressFraction > 0.02f) {
-                    unlockedAfterEntry = unlockedAfterEntry + item.type
+        _uiState.update { current ->
+            val updatedUnlocked = if (
+                current.activeGuidedSensor != null &&
+                raw.items.any {
+                    it.type == current.activeGuidedSensor &&
+                            it.isAvailable &&
+                            it.progressFraction > 0.02f
                 }
+            ) {
+                current.unlockedSensors + current.activeGuidedSensor
+            } else {
+                current.unlockedSensors
+            }
 
-                if (item.type in unlockedAfterEntry) {
+            val hasAnyAvailable = raw.items.any { it.isAvailable }
+            val filteredItems = raw.items.map { item ->
+                if (!item.isAvailable || item.status == IndividualSensorStatus.UNAVAILABLE) {
                     item
-                } else {
+                } else if (item.type !in current.armedGuidedSensors || item.type !in updatedUnlocked) {
                     item.copy(
                         progressFraction = 0f,
                         status = IndividualSensorStatus.PENDING
                     )
+                } else {
+                    item
                 }
             }
-        }
 
-        _uiState.update {
-            it.copy(
+            val activeItem = current.activeGuidedSensor?.let { activeType ->
+                filteredItems.find { it.type == activeType }
+            }
+            val shouldClearStall = activeItem == null ||
+                    activeItem.status == IndividualSensorStatus.PASSED ||
+                    activeItem.status == IndividualSensorStatus.FAILED ||
+                    activeItem.progressFraction > 0.02f
+
+            if (shouldClearStall) {
+                guidedTimeoutJob?.cancel()
+            }
+
+            current.copy(
                 isLoading = false,
+                unlockedSensors = updatedUnlocked,
                 snapshot = GuidedSensorsSnapshot(items = filteredItems),
-                errorMessage = null
+                isGuidedSensorStalled = if (shouldClearStall) false else current.isGuidedSensorStalled,
+                errorReason = if (hasAnyAvailable) null else SensorErrorReason.UNSUPPORTED_HARDWARE
             )
         }
     }

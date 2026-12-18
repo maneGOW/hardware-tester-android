@@ -90,7 +90,7 @@ fun CamerasScreen(
                 }
             }
         } else if (!granted) {
-            viewModel.onPreviewError("Permiso de cámara denegado")
+            viewModel.onPermissionDenied("Permiso de cámara denegado")
         }
     }
 

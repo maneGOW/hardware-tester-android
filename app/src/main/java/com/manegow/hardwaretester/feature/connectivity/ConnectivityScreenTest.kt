@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.manegow.hardwaretester.core.model.HardwareTestState
 import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 
@@ -135,6 +136,14 @@ fun ConnectivityScreenContent(
         TestStatus.FAILED -> "Con falla"
     }
 
+    val testStateLabel = when (state.moduleTestState) {
+        HardwareTestState.IDLE -> "En espera"
+        HardwareTestState.RUNNING -> "En curso"
+        HardwareTestState.PASSED -> "Aprobado"
+        HardwareTestState.FAILED -> "Con falla"
+        HardwareTestState.UNSUPPORTED -> "No soportado"
+    }
+
     val items = state.resolvedItems
     val totalSubTests = items.size
     val reviewedCount = items.count { it.status != ConnectivitySubTestStatus.PENDING }
@@ -164,10 +173,11 @@ fun ConnectivityScreenContent(
                         Text(
                             text = "Conectividad",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Estado en sesión: $moduleStatusLabel",
+                            text = "Estado: $testStateLabel • Sesión: $moduleStatusLabel",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -177,7 +187,8 @@ fun ConnectivityScreenContent(
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Regresar"
+                            contentDescription = "Regresar",
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 },
@@ -185,7 +196,8 @@ fun ConnectivityScreenContent(
                     IconButton(onClick = onResetAll, enabled = !state.isScanning) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Reiniciar pruebas de conectividad"
+                            contentDescription = "Reiniciar pruebas de conectividad",
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -209,7 +221,8 @@ fun ConnectivityScreenContent(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = MaterialTheme.colorScheme.onSurface
                         )
                     ) {
                         Column(
@@ -226,7 +239,8 @@ fun ConnectivityScreenContent(
                                 Text(
                                     text = "Resumen de red y enlaces",
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "$reviewedCount / $totalSubTests revisadas",
@@ -273,7 +287,8 @@ fun ConnectivityScreenContent(
                             if (!state.statusMessage.isNullOrBlank()) {
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f),
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -382,7 +397,8 @@ private fun ConnectivityCounterPill(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(10.dp),
-        color = containerColor
+        color = containerColor,
+        contentColor = contentColor
     ) {
         Column(
             modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
@@ -441,7 +457,8 @@ private fun ConnectivitySubTestCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            contentColor = MaterialTheme.colorScheme.onSurface
         )
     ) {
         Column(
@@ -458,6 +475,7 @@ private fun ConnectivitySubTestCard(
                 Surface(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     modifier = Modifier.size(42.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -478,13 +496,15 @@ private fun ConnectivitySubTestCard(
                         text = item.type.title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
 
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = badgeContainer
+                        color = badgeContainer,
+                        contentColor = badgeContent
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -586,15 +606,15 @@ private fun ConnectivityScreenPreview() {
         ConnectivityScreenContent(
             state = ConnectivityUiState(
                 wifiStatus = ConnectivitySubTestStatus.PASSED,
-                wifiDetail = "Conectado • Señal estable",
+                wifiDetail = "Wi-Fi activo y conectado",
                 bluetoothStatus = ConnectivitySubTestStatus.PENDING,
-                bluetoothDetail = "Adaptador activo • Listo para comprobar",
-                cellularStatus = ConnectivitySubTestStatus.FAILED,
-                cellularDetail = "Sin red móvil activa o sin SIM",
-                gpsStatus = ConnectivitySubTestStatus.PENDING,
-                gpsDetail = "Proveedor de ubicación disponible",
+                bluetoothDetail = "Bluetooth desactivado — enciéndelo y vuelve a probar",
+                cellularStatus = ConnectivitySubTestStatus.PENDING,
+                cellularDetail = "Sin conexión celular activa (revisa SIM o datos)",
+                gpsStatus = ConnectivitySubTestStatus.PASSED,
+                gpsDetail = "GPS habilitado y proveedor activo",
                 isScanning = false,
-                statusMessage = "Revisa datos móviles o marca manualmente si aplica.",
+                statusMessage = "Bluetooth está apagado; actívalo para comprobar su estado.",
                 lastRecordedStatus = TestStatus.UNTESTED
             ),
             onNavigateBack = {},
