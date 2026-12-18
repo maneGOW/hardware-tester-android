@@ -1,4 +1,9 @@
 package com.manegow.hardwaretester.core.model
 
-class HardwareTestState {
+enum class HardwareTestState {
+    IDLE,
+    RUNNING,
+    PASSED,
+    FAILED,
+    UNSUPPORTED
 }

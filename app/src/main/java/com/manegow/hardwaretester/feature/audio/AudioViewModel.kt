@@ -1,53 +1,35 @@
 package com.manegow.hardwaretester.feature.audio
 
-import android.content.Context
-import android.media.AudioAttributes
-import android.media.AudioFormat
-import android.media.AudioTrack
-import android.media.MediaPlayer
-import android.media.MediaRecorder
-import android.os.Build
+import android.annotation.SuppressLint
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.manegow.hardwaretester.core.data.DiagnosticSessionRepository
 import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.model.TestStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.File
 import javax.inject.Inject
-import kotlin.math.PI
 import kotlin.math.log10
-import kotlin.math.sin
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlin.time.Duration.Companion.milliseconds
 
 @HiltViewModel
 class AudioViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val sessionRepository: DiagnosticSessionRepository
+    private val hardwareController: AudioHardwareController,
+    private val sessionRepository: DiagnosticSessionRepository,
+    private val config: AudioConfig = AudioConfig()
 ) : ViewModel() {
 
-    private val config = AudioConfig()
     private val _uiState = MutableStateFlow(AudioUiState(config = config))
     val uiState: StateFlow<AudioUiState> = _uiState.asStateFlow()
 
     private var toneJob: Job? = null
-    private var audioTrack: AudioTrack? = null
     private var recorderJob: Job? = null
-    private var mediaRecorder: MediaRecorder? = null
-    private var mediaPlayer: MediaPlayer? = null
-    private val recordingFile: File by lazy {
-        File(context.cacheDir, "mic_diagnostic_sample.m4a")
-    }
 
     init {
         viewModelScope.launch {
@@ -59,7 +41,7 @@ class AudioViewModel @Inject constructor(
     }
 
     fun openSubTest(type: AudioSubTestType) {
-        stopPlaybackAndRecording()
+        stopActiveJobsAndHardware(discardIncompleteRecording = false)
         val runner = when (type) {
             AudioSubTestType.SPEAKER -> ActiveAudioRunner.SPEAKER
             AudioSubTestType.EARPIECE -> ActiveAudioRunner.EARPIECE
@@ -68,10 +50,11 @@ class AudioViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 activeRunner = runner,
+                isTonePlaying = false,
                 outputDiagnosticNote = null,
                 statusMessage = null,
                 micPhase = if (type == AudioSubTestType.MICROPHONE) {
-                    if (recordingFile.exists() && recordingFile.length() > 0L) {
+                    if (hardwareController.hasRecordedSample()) {
                         MicCapturePhase.READY_TO_PLAY
                     } else {
                         MicCapturePhase.IDLE
@@ -84,234 +67,129 @@ class AudioViewModel @Inject constructor(
     }
 
     fun closeRunner() {
-        stopPlaybackAndRecording()
+        stopActiveJobsAndHardware(discardIncompleteRecording = false)
         _uiState.update {
             it.copy(
                 activeRunner = ActiveAudioRunner.NONE,
-                isTonePlaying = false
+                isTonePlaying = false,
+                outputDiagnosticNote = null,
+                statusMessage = null,
+                micPhase = if (it.micPhase == MicCapturePhase.RECORDING || it.micPhase == MicCapturePhase.PLAYING) {
+                    if (hardwareController.hasRecordedSample()) {
+                        MicCapturePhase.READY_TO_PLAY
+                    } else {
+                        MicCapturePhase.IDLE
+                    }
+                } else {
+                    it.micPhase
+                }
             )
         }
     }
 
     fun runAutoOutputTest(forEarpiece: Boolean) {
-        stopPlaybackAndRecording()
-        val usage = if (forEarpiece) {
-            AudioAttributes.USAGE_VOICE_COMMUNICATION
-        } else {
-            AudioAttributes.USAGE_MEDIA
-        }
-
+        stopActiveJobsAndHardware(discardIncompleteRecording = false)
         _uiState.update {
             it.copy(
                 isTonePlaying = true,
-                outputDiagnosticNote = "Verificando ruta y envío de señal..."
+                outputDiagnosticNote = "Verificando ruta y envío de señal...",
+                statusMessage = null
             )
         }
 
         toneJob = viewModelScope.launch {
-            val sampleRate = 44_100
-            val minBuffer = AudioTrack.getMinBufferSize(
-                sampleRate,
-                AudioFormat.CHANNEL_OUT_MONO,
-                AudioFormat.ENCODING_PCM_16BIT
+            val outcome = hardwareController.playTone(
+                forEarpiece = forEarpiece,
+                frequencyHz = config.toneFrequencyHz,
+                durationMs = config.autoToneDurationMs,
+                shouldContinue = { _uiState.value.isTonePlaying }
             )
-
-            if (minBuffer <= 0) {
-                setAutoOutputResult(
-                    forEarpiece = forEarpiece,
-                    status = AudioSubTestStatus.FAILED,
-                    note = "Buffer de audio no disponible"
-                )
-                return@launch
-            }
-
-            var writeFailed = false
-            var wroteAnyFrames = false
-
-            try {
-                val track = AudioTrack.Builder()
-                    .setAudioAttributes(
-                        AudioAttributes.Builder()
-                            .setUsage(usage)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build()
-                    )
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sampleRate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setBufferSizeInBytes(minBuffer.coerceAtLeast(sampleRate / 2))
-                    .setTransferMode(AudioTrack.MODE_STREAM)
-                    .build()
-
-                if (track.state != AudioTrack.STATE_INITIALIZED) {
-                    track.release()
-                    setAutoOutputResult(
-                        forEarpiece = forEarpiece,
-                        status = AudioSubTestStatus.FAILED,
-                        note = "No se inicializó AudioTrack"
-                    )
-                    return@launch
-                }
-
-                audioTrack = track
-                track.play()
-
-                val samples = ShortArray(sampleRate / 20)
-                var phase = 0.0
-                val step = (2.0 * PI * config.toneFrequencyHz) / sampleRate
-                val deadlineMs = System.currentTimeMillis() + config.autoToneDurationMs
-
-                withContext(Dispatchers.Default) {
-                    while (
-                        isActive &&
-                        _uiState.value.isTonePlaying &&
-                        System.currentTimeMillis() < deadlineMs
-                    ) {
-                        for (i in samples.indices) {
-                            samples[i] = (sin(phase) * Short.MAX_VALUE * 0.35).toInt().toShort()
-                            phase += step
-                            if (phase >= 2.0 * PI) phase -= 2.0 * PI
-                        }
-
-                        var offset = 0
-                        while (offset < samples.size && isActive && _uiState.value.isTonePlaying) {
-                            val written = track.write(
-                                samples,
-                                offset,
-                                samples.size - offset,
-                                AudioTrack.WRITE_NON_BLOCKING
-                            )
-                            if (written > 0) {
-                                wroteAnyFrames = true
-                                offset += written
-                            } else if (written == 0) {
-                                delay(10L)
-                            } else {
-                                writeFailed = true
-                                break
-                            }
-                        }
-                        if (writeFailed) break
-                    }
-                }
-
-                val hasRoutedDevice = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    track.routedDevice != null
-                } else {
-                    true
-                }
-
-                val autoStatus = if (!writeFailed && wroteAnyFrames && hasRoutedDevice) {
-                    AudioSubTestStatus.PASSED
-                } else {
-                    AudioSubTestStatus.FAILED
-                }
-
-                val note = if (autoStatus == AudioSubTestStatus.PASSED) {
-                    "Completado automáticamente: señal enviada y ruta activa."
-                } else {
-                    "Fallo automático: sin ruta activa o error de escritura."
-                }
-
-                setAutoOutputResult(
-                    forEarpiece = forEarpiece,
-                    status = autoStatus,
-                    note = note
-                )
-            } catch (_: Exception) {
-                setAutoOutputResult(
-                    forEarpiece = forEarpiece,
-                    status = AudioSubTestStatus.FAILED,
-                    note = "Excepción al reproducir tono de prueba."
-                )
-            } finally {
-                releaseAudioTrack()
-                _uiState.update { it.copy(isTonePlaying = false) }
-            }
-        }
-    }
-
-    private fun setAutoOutputResult(
-        forEarpiece: Boolean,
-        status: AudioSubTestStatus,
-        note: String
-    ) {
-        _uiState.update { state ->
-            if (forEarpiece) {
-                state.copy(
-                    isTonePlaying = false,
-                    earpieceResult = status,
-                    outputDiagnosticNote = note
-                )
+            val status = if (outcome.succeeded) {
+                AudioSubTestStatus.PASSED
             } else {
-                state.copy(
-                    isTonePlaying = false,
-                    speakerResult = status,
-                    outputDiagnosticNote = note
-                )
+                AudioSubTestStatus.FAILED
+            }
+            _uiState.update { state ->
+                if (forEarpiece) {
+                    state.copy(
+                        isTonePlaying = false,
+                        earpieceResult = status,
+                        outputDiagnosticNote = outcome.note
+                    )
+                } else {
+                    state.copy(
+                        isTonePlaying = false,
+                        speakerResult = status,
+                        outputDiagnosticNote = outcome.note
+                    )
+                }
             }
         }
     }
 
     fun overrideOutputStatus(forEarpiece: Boolean, status: AudioSubTestStatus) {
-        stopTonePlayback()
+        stopActiveJobsAndHardware(discardIncompleteRecording = false)
         _uiState.update { state ->
             if (forEarpiece) {
-                state.copy(earpieceResult = status, activeRunner = ActiveAudioRunner.NONE)
+                state.copy(
+                    isTonePlaying = false,
+                    earpieceResult = status,
+                    activeRunner = ActiveAudioRunner.NONE,
+                    outputDiagnosticNote = null,
+                    statusMessage = null
+                )
             } else {
-                state.copy(speakerResult = status, activeRunner = ActiveAudioRunner.NONE)
+                state.copy(
+                    isTonePlaying = false,
+                    speakerResult = status,
+                    activeRunner = ActiveAudioRunner.NONE,
+                    outputDiagnosticNote = null,
+                    statusMessage = null
+                )
             }
         }
     }
 
     fun startMicrophoneRecording() {
-        stopPlaybackAndRecording()
-        var maxAmplitude = 0
-
-        val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            MediaRecorder(context)
-        } else {
-            @Suppress("DEPRECATION")
-            MediaRecorder()
-        }
-
-        try {
-            recorder.apply {
-                setAudioSource(MediaRecorder.AudioSource.MIC)
-                setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                setAudioSamplingRate(44_100)
-                setAudioEncodingBitRate(128_000)
-                setOutputFile(recordingFile.absolutePath)
-                prepare()
-                start()
-            }
-            mediaRecorder = recorder
+        stopActiveJobsAndHardware(discardIncompleteRecording = true)
+        val startResult = hardwareController.startRecording()
+        if (startResult.isFailure) {
             _uiState.update {
                 it.copy(
-                    micPhase = MicCapturePhase.RECORDING,
-                    micPeakDb = null,
+                    micPhase = MicCapturePhase.IDLE,
+                    micResult = AudioSubTestStatus.FAILED,
                     possibleStaticDetected = false,
                     hasListenedToSample = false,
-                    statusMessage = null
+                    statusMessage = "No se pudo iniciar la grabación. Revisa el permiso de micrófono."
                 )
             }
+            return
+        }
 
-            recorderJob = viewModelScope.launch {
-                val samples = mutableListOf<Int>()
-                val sliceMs = 150L
-                val totalSlices = (config.recordDurationMs / sliceMs).toInt().coerceAtLeast(1)
+        _uiState.update {
+            it.copy(
+                micPhase = MicCapturePhase.RECORDING,
+                micPeakDb = null,
+                possibleStaticDetected = false,
+                hasListenedToSample = false,
+                statusMessage = null
+            )
+        }
+
+        recorderJob = viewModelScope.launch {
+            var maxAmplitude = 0
+            val samples = mutableListOf<Int>()
+            val sliceMs = 150L
+            val totalSlices = (config.recordDurationMs / sliceMs).toInt().coerceAtLeast(1)
+
+            try {
                 repeat(totalSlices) {
-                    delay(sliceMs)
-                    val amp = runCatching { mediaRecorder?.maxAmplitude ?: 0 }.getOrDefault(0)
+                    delay(sliceMs.milliseconds)
+                    val amp = hardwareController.sampleRecordingAmplitude()
                     samples.add(amp)
                     if (amp > maxAmplitude) maxAmplitude = amp
                 }
-                stopRecorderInternal()
+                hardwareController.stopRecording(discardSample = false)
 
                 val db = if (maxAmplitude > 0) {
                     (20.0 * log10(maxAmplitude.toDouble() / Short.MAX_VALUE.toDouble())).toInt()
@@ -338,54 +216,36 @@ class AudioViewModel @Inject constructor(
                         micResult = autoMicStatus
                     )
                 }
-            }
-        } catch (_: Exception) {
-            releaseRecorder()
-            _uiState.update {
-                it.copy(
-                    micPhase = MicCapturePhase.IDLE,
-                    micResult = AudioSubTestStatus.FAILED,
-                    possibleStaticDetected = false,
-                    hasListenedToSample = false,
-                    statusMessage = "No se pudo iniciar la grabación. Revisa el permiso de micrófono."
-                )
+            } finally {
+                hardwareController.stopRecording(discardSample = false)
             }
         }
     }
 
     fun playRecordedSample() {
-        if (!recordingFile.exists() || recordingFile.length() == 0L) return
-        stopPlaybackAndRecording()
-        try {
-            val player = MediaPlayer().apply {
-                setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                setDataSource(recordingFile.absolutePath)
-                setOnCompletionListener {
-                    releasePlayer()
-                    _uiState.update {
-                        it.copy(
-                            micPhase = MicCapturePhase.READY_TO_PLAY,
-                            hasListenedToSample = true
-                        )
-                    }
+        if (!hardwareController.hasRecordedSample()) return
+        stopActiveJobsAndHardware(discardIncompleteRecording = false)
+
+        val playResult = hardwareController.playSample(
+            onCompletion = {
+                _uiState.update {
+                    it.copy(
+                        micPhase = MicCapturePhase.READY_TO_PLAY,
+                        hasListenedToSample = true
+                    )
                 }
-                prepare()
-                start()
             }
-            mediaPlayer = player
+        )
+
+        if (playResult.isSuccess) {
             _uiState.update {
                 it.copy(
                     micPhase = MicCapturePhase.PLAYING,
-                    hasListenedToSample = true
+                    hasListenedToSample = true,
+                    statusMessage = null
                 )
             }
-        } catch (_: Exception) {
-            releasePlayer()
+        } else {
             _uiState.update {
                 it.copy(
                     micPhase = MicCapturePhase.READY_TO_PLAY,
@@ -396,17 +256,24 @@ class AudioViewModel @Inject constructor(
     }
 
     fun overrideMicrophoneStatus(status: AudioSubTestStatus) {
-        stopPlaybackAndRecording()
+        stopActiveJobsAndHardware(discardIncompleteRecording = false)
         _uiState.update {
-            it.copy(micResult = status, activeRunner = ActiveAudioRunner.NONE)
+            it.copy(
+                micResult = status,
+                activeRunner = ActiveAudioRunner.NONE,
+                statusMessage = null,
+                micPhase = if (hardwareController.hasRecordedSample()) {
+                    MicCapturePhase.READY_TO_PLAY
+                } else {
+                    MicCapturePhase.IDLE
+                }
+            )
         }
     }
 
     fun resetAllTests() {
-        stopPlaybackAndRecording()
-        if (recordingFile.exists()) {
-            recordingFile.delete()
-        }
+        stopActiveJobsAndHardware(discardIncompleteRecording = true)
+        hardwareController.clearRecordedSample()
         _uiState.update {
             it.copy(
                 activeRunner = ActiveAudioRunner.NONE,
@@ -449,51 +316,21 @@ class AudioViewModel @Inject constructor(
         }
     }
 
-    private fun stopTonePlayback() {
+    private fun stopActiveJobsAndHardware(discardIncompleteRecording: Boolean) {
         _uiState.update { it.copy(isTonePlaying = false) }
         toneJob?.cancel()
         toneJob = null
-        releaseAudioTrack()
-    }
-
-    private fun stopRecorderInternal() {
         recorderJob?.cancel()
         recorderJob = null
-        releaseRecorder()
-    }
-
-    private fun stopPlaybackAndRecording() {
-        stopTonePlayback()
-        stopRecorderInternal()
-        releasePlayer()
-    }
-
-    private fun releaseAudioTrack() {
-        runCatching {
-            audioTrack?.stop()
-            audioTrack?.release()
+        if (discardIncompleteRecording) {
+            hardwareController.stopRecording(discardSample = true)
         }
-        audioTrack = null
+        hardwareController.stopAll()
     }
 
-    private fun releaseRecorder() {
-        runCatching {
-            mediaRecorder?.stop()
-            mediaRecorder?.release()
-        }
-        mediaRecorder = null
-    }
-
-    private fun releasePlayer() {
-        runCatching {
-            mediaPlayer?.stop()
-            mediaPlayer?.release()
-        }
-        mediaPlayer = null
-    }
-
+    @SuppressLint("EmptySuperCall")
     override fun onCleared() {
-        stopPlaybackAndRecording()
+        stopActiveJobsAndHardware(discardIncompleteRecording = false)
         super.onCleared()
     }
 }

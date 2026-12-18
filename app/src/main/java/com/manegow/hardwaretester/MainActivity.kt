@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installSplashScreen()
         enableEdgeToEdge()
         adsManager.initializeIfNeeded()
         billingManager.startConnectionIfNeeded()
@@ -157,7 +159,7 @@ fun HardwareTesterNavHost(
     val navController = rememberNavController()
     NavHost(
         navController = navController,
-        startDestination = AppRoute.Splash
+        startDestination = AppRoute.Dashboard
     ) {
         composable<AppRoute.Splash> {
             SplashScreen(

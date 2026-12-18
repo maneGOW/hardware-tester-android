@@ -1,13 +1,24 @@
 package com.manegow.hardwaretester.feature.sensors
 
+import com.manegow.hardwaretester.core.model.HardwareTestState
 import com.manegow.hardwaretester.core.model.TestStatus
+
+enum class SensorErrorReason {
+    READ_INTERRUPTED,
+    UNSUPPORTED_HARDWARE,
+    SENSOR_TIMEOUT
+}
 
 data class SensorsUiState(
     val isLoading: Boolean = true,
     val snapshot: GuidedSensorsSnapshot? = null,
+    val activeGuidedSensor: SensorTestType? = null,
+    val armedGuidedSensors: Set<SensorTestType> = emptySet(),
+    val unlockedSensors: Set<SensorTestType> = emptySet(),
     val manualOverrides: Map<SensorTestType, IndividualSensorStatus> = emptyMap(),
+    val isGuidedSensorStalled: Boolean = false,
     val lastRecordedStatus: TestStatus = TestStatus.UNTESTED,
-    val errorMessage: String? = null
+    val errorReason: SensorErrorReason? = null
 ) {
     val resolvedItems: List<GuidedSensorItem>
         get() = snapshot?.items?.map { item ->
@@ -19,6 +30,11 @@ data class SensorsUiState(
             }
         }.orEmpty()
 
+    val activeGuidedItem: GuidedSensorItem?
+        get() = activeGuidedSensor?.let { activeType ->
+            resolvedItems.find { it.type == activeType }
+        }
+
     val availableCount: Int
         get() = resolvedItems.count { it.isAvailable }
 
@@ -27,4 +43,17 @@ data class SensorsUiState(
 
     val failedCount: Int
         get() = resolvedItems.count { it.status == IndividualSensorStatus.FAILED }
+
+    val moduleTestState: HardwareTestState
+        get() = when {
+            isLoading -> HardwareTestState.IDLE
+            errorReason == SensorErrorReason.UNSUPPORTED_HARDWARE ||
+                    (!isLoading && snapshot != null && availableCount == 0) -> HardwareTestState.UNSUPPORTED
+            errorReason == SensorErrorReason.READ_INTERRUPTED -> HardwareTestState.FAILED
+            activeGuidedSensor != null -> HardwareTestState.RUNNING
+            lastRecordedStatus == TestStatus.PASSED -> HardwareTestState.PASSED
+            lastRecordedStatus == TestStatus.FAILED -> HardwareTestState.FAILED
+            armedGuidedSensors.isNotEmpty() || passedCount > 0 || failedCount > 0 -> HardwareTestState.RUNNING
+            else -> HardwareTestState.IDLE
+        }
 }

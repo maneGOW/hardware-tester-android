@@ -1,5 +1,6 @@
 package com.manegow.hardwaretester.feature.battery
 
+import com.manegow.hardwaretester.core.model.HardwareTestState
 import com.manegow.hardwaretester.core.model.TestStatus
 
 enum class BatteryAutoPhase {
@@ -8,8 +9,16 @@ enum class BatteryAutoPhase {
     COMPLETED
 }
 
+enum class BatteryErrorReason {
+    READ_FAILED,
+    OBSERVATION_INTERRUPTED,
+    UNSUPPORTED_HARDWARE
+}
+
 data class BatteryUiState(
-    val isLoading: Boolean = true,
+    val isInitialLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
+    val testState: HardwareTestState = HardwareTestState.IDLE,
     val reading: BatteryReading? = null,
     val autoPhase: BatteryAutoPhase = BatteryAutoPhase.WAITING_UNPLUG,
     val unpluggedDetected: Boolean = false,
@@ -18,5 +27,5 @@ data class BatteryUiState(
     val maxVoltageVolts: Float? = null,
     val maxTemperatureCelsius: Float? = null,
     val lastRecordedStatus: TestStatus = TestStatus.UNTESTED,
-    val errorMessage: String? = null
+    val errorReason: BatteryErrorReason? = null
 )

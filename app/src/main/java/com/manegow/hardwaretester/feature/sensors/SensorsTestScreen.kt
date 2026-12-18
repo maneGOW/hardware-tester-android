@@ -44,9 +44,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -57,6 +54,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.manegow.hardwaretester.core.model.HardwareTestState
 import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 
@@ -66,22 +64,14 @@ fun SensorsTestScreen(
     viewModel: SensorsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var activeGuidedSensor by remember { mutableStateOf<SensorTestType?>(null) }
-
-    val selectedItem = activeGuidedSensor?.let { type ->
-        state.resolvedItems.find { it.type == type }
-    }
+    val selectedItem = state.activeGuidedItem
 
     if (selectedItem != null) {
         GuidedSensorRunnerScreen(
             item = selectedItem,
-            onBackToSensorsList = {
-                activeGuidedSensor = null
-                viewModel.exitGuidedSensor()
-            },
-            onRestartSensors = {
-                viewModel.restartGuidedSensor(selectedItem.type)
-            },
+            isStalled = state.isGuidedSensorStalled,
+            onBackToSensorsList = viewModel::exitGuidedSensor,
+            onRestartSensors = { viewModel.restartGuidedSensor(selectedItem.type) },
             onMarkFailed = { viewModel.markSensorFailed(selectedItem.type) },
             onClearOverride = { viewModel.clearSensorOverride(selectedItem.type) }
         )
@@ -92,10 +82,7 @@ fun SensorsTestScreen(
         state = state,
         onNavigateBack = onNavigateBack,
         onRestartObserving = viewModel::startObserving,
-        onStartGuidedSensor = { type ->
-            viewModel.enterGuidedSensor(type)
-            activeGuidedSensor = type
-        },
+        onStartGuidedSensor = viewModel::enterGuidedSensor,
         onMarkModulePassed = {
             viewModel.markModuleResult(TestStatus.PASSED)
             onNavigateBack()
@@ -123,6 +110,16 @@ fun SensorsTestContent(
         TestStatus.FAILED -> "Con falla"
     }
 
+    val testStateLabel = when (state.moduleTestState) {
+        HardwareTestState.IDLE -> "En espera"
+        HardwareTestState.RUNNING -> "En curso"
+        HardwareTestState.PASSED -> "Aprobado"
+        HardwareTestState.FAILED -> "Con falla"
+        HardwareTestState.UNSUPPORTED -> "No soportado"
+    }
+
+    val errorMessage: String? = state.errorReason?.toUserMessage()
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -140,7 +137,7 @@ fun SensorsTestContent(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Estado en sesión: $moduleStatusLabel",
+                            text = "Estado: $testStateLabel • Sesión: $moduleStatusLabel",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -174,217 +171,316 @@ fun SensorsTestContent(
         ) {
             when {
                 state.isLoading -> {
-                    Box(
+                    LoadingSensorsState(
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            CircularProgressIndicator()
-                            Text(
-                                text = "Iniciando lectura de sensores...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                            .fillMaxWidth()
+                    )
                 }
 
-                state.errorMessage != null -> {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "Error al leer sensores",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                            Text(
-                                text = state.errorMessage,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                            OutlinedButton(onClick = onRestartObserving) {
-                                Text("Reintentar")
-                            }
-                        }
-                    }
+                errorMessage != null -> {
+                    ErrorSensorsCard(
+                        errorMessage = errorMessage,
+                        isUnsupported = state.moduleTestState == HardwareTestState.UNSUPPORTED,
+                        onRetry = onRestartObserving,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
                 else -> {
-                    val items = state.resolvedItems
-                    val availableTotal = state.availableCount.coerceAtLeast(0)
-                    val reviewedAvailable = items.count {
-                        it.isAvailable && it.status != IndividualSensorStatus.PENDING
-                    }
-                    val pendingCount = items.count {
-                        it.isAvailable && it.status == IndividualSensorStatus.PENDING
-                    }
-                    val progress = if (availableTotal > 0) {
-                        (reviewedAvailable.toFloat() / availableTotal.toFloat()).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    }
-                    val nextPending = items.firstOrNull {
-                        it.isAvailable && it.status == IndividualSensorStatus.PENDING
-                    }
-
-                    LazyColumn(
-                        modifier = Modifier.weight(1f),
-                        contentPadding = PaddingValues(bottom = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        item(key = "sensors_summary") {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                                )
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = "Sensores disponibles",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = "$reviewedAvailable / $availableTotal revisados",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                    }
-
-                                    LinearProgressIndicator(
-                                        progress = { progress },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(8.dp),
-                                        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-                                    )
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        SensorCounterPill(
-                                            label = "OK",
-                                            count = state.passedCount,
-                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        SensorCounterPill(
-                                            label = "Falla",
-                                            count = state.failedCount,
-                                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        SensorCounterPill(
-                                            label = "Pendientes",
-                                            count = pendingCount,
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                    }
-
-                                    if (nextPending != null) {
-                                        Button(
-                                            onClick = { onStartGuidedSensor(nextPending.type) },
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(12.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.PlayArrow,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = "Probar ${nextPending.type.title}",
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    } else if (availableTotal > 0) {
-                                        Text(
-                                            text = "Todos los sensores disponibles fueron revisados.",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        items(items, key = { it.type.name }) { item ->
-                            SensorSelectorCard(
-                                item = item,
-                                onStartGuided = { onStartGuidedSensor(item.type) }
-                            )
-                        }
-                    }
+                    SensorsAvailableContent(
+                        state = state,
+                        onStartGuidedSensor = onStartGuidedSensor,
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ModuleResultFooter(
+                enabled = !state.isLoading,
+                onMarkModuleFailed = onMarkModuleFailed,
+                onMarkModulePassed = onMarkModulePassed
+            )
+        }
+    }
+}
+
+private fun SensorErrorReason.toUserMessage(): String = when (this) {
+    SensorErrorReason.READ_INTERRUPTED -> "No se pudieron leer las pruebas de sensores."
+    SensorErrorReason.UNSUPPORTED_HARDWARE -> "Este dispositivo no cuenta con sensores compatibles."
+    SensorErrorReason.SENSOR_TIMEOUT -> "El sensor tardó más de lo esperado en responder."
+}
+
+@Composable
+private fun LoadingSensorsState(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            CircularProgressIndicator()
+            Text(
+                text = "Iniciando lectura de sensores...",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun ErrorSensorsCard(
+    errorMessage: String,
+    isUnsupported: Boolean,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val containerColor = if (isUnsupported) {
+        MaterialTheme.colorScheme.surfaceContainerHighest
+    } else {
+        MaterialTheme.colorScheme.errorContainer
+    }
+    val contentColor = if (isUnsupported) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onErrorContainer
+    }
+    val secondaryColor = if (isUnsupported) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        MaterialTheme.colorScheme.onErrorContainer
+    }
+
+    Box(modifier = modifier.fillMaxWidth()) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = containerColor)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
-                    onClick = onMarkModuleFailed,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.ErrorOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Con falla")
-                }
-                Button(
-                    onClick = onMarkModulePassed,
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.CheckCircleOutline,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Funcionó")
+                Text(
+                    text = if (isUnsupported) {
+                        "Sensores no soportados"
+                    } else {
+                        "Error al leer sensores"
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = contentColor
+                )
+                Text(
+                    text = errorMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = secondaryColor
+                )
+                OutlinedButton(onClick = onRetry) {
+                    Text("Reintentar")
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SensorsAvailableContent(
+    state: SensorsUiState,
+    onStartGuidedSensor: (SensorTestType) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val items = state.resolvedItems
+    val availableTotal = state.availableCount.coerceAtLeast(0)
+    val reviewedAvailable = items.count {
+        it.isAvailable && it.status != IndividualSensorStatus.PENDING
+    }
+    val pendingCount = items.count {
+        it.isAvailable && it.status == IndividualSensorStatus.PENDING
+    }
+    val progress = if (availableTotal > 0) {
+        (reviewedAvailable.toFloat() / availableTotal.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    val nextPending = items.firstOrNull {
+        it.isAvailable && it.status == IndividualSensorStatus.PENDING
+    }
+
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item(key = "sensors_summary") {
+            SensorsSummaryCard(
+                availableTotal = availableTotal,
+                reviewedAvailable = reviewedAvailable,
+                passedCount = state.passedCount,
+                failedCount = state.failedCount,
+                pendingCount = pendingCount,
+                progress = progress,
+                nextPending = nextPending,
+                onStartGuidedSensor = onStartGuidedSensor
+            )
+        }
+
+        items(items, key = { it.type.name }) { item ->
+            SensorSelectorCard(
+                item = item,
+                onStartGuided = { onStartGuidedSensor(item.type) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun SensorsSummaryCard(
+    availableTotal: Int,
+    reviewedAvailable: Int,
+    passedCount: Int,
+    failedCount: Int,
+    pendingCount: Int,
+    progress: Float,
+    nextPending: GuidedSensorItem?,
+    onStartGuidedSensor: (SensorTestType) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Sensores disponibles",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "$reviewedAvailable / $availableTotal revisados",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp),
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SensorCounterPill(
+                    label = "OK",
+                    count = passedCount,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.weight(1f)
+                )
+                SensorCounterPill(
+                    label = "Falla",
+                    count = failedCount,
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.weight(1f)
+                )
+                SensorCounterPill(
+                    label = "Pendientes",
+                    count = pendingCount,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (nextPending != null) {
+                Button(
+                    onClick = { onStartGuidedSensor(nextPending.type) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Probar ${nextPending.type.title}",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            } else if (availableTotal > 0) {
+                Text(
+                    text = "Todos los sensores disponibles fueron revisados.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModuleResultFooter(
+    enabled: Boolean,
+    onMarkModuleFailed: () -> Unit,
+    onMarkModulePassed: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        OutlinedButton(
+            onClick = onMarkModuleFailed,
+            enabled = enabled,
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.ErrorOutline,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Con falla")
+        }
+        Button(
+            onClick = onMarkModulePassed,
+            enabled = enabled,
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(12.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.CheckCircleOutline,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Funcionó")
         }
     }
 }
@@ -564,7 +660,8 @@ private fun SensorsTestPreview() {
                             latestReadingText = "",
                             progressFraction = 0f,
                             thresholdDescription = "",
-                            status = IndividualSensorStatus.PENDING
+                            status = IndividualSensorStatus.PENDING,
+                            lastEventTimestampMs = null
                         ),
                         GuidedSensorItem(
                             type = SensorTestType.GYROSCOPE,
@@ -572,7 +669,8 @@ private fun SensorsTestPreview() {
                             latestReadingText = "",
                             progressFraction = 0f,
                             thresholdDescription = "",
-                            status = IndividualSensorStatus.PENDING
+                            status = IndividualSensorStatus.PENDING,
+                            lastEventTimestampMs = null
                         ),
                         GuidedSensorItem(
                             type = SensorTestType.LIGHT,
@@ -580,7 +678,8 @@ private fun SensorsTestPreview() {
                             latestReadingText = "",
                             progressFraction = 0f,
                             thresholdDescription = "",
-                            status = IndividualSensorStatus.PENDING
+                            status = IndividualSensorStatus.PENDING,
+                            lastEventTimestampMs = null
                         ),
                         GuidedSensorItem(
                             type = SensorTestType.PROXIMITY,
@@ -588,65 +687,12 @@ private fun SensorsTestPreview() {
                             latestReadingText = "",
                             progressFraction = 0f,
                             thresholdDescription = "",
-                            status = IndividualSensorStatus.UNAVAILABLE
+                            status = IndividualSensorStatus.UNAVAILABLE,
+                            lastEventTimestampMs = null
                         )
                     )
                 ),
                 lastRecordedStatus = TestStatus.UNTESTED
-            ),
-            onNavigateBack = {},
-            onRestartObserving = {},
-            onStartGuidedSensor = {},
-            onMarkModulePassed = {},
-            onMarkModuleFailed = {}
-        )
-    }
-}
-
-@Preview(showBackground = true, name = "Sensores - Con resultados")
-@Composable
-private fun SensorsWithResultsPreview() {
-    HardwareTesterTheme {
-        SensorsTestContent(
-            state = SensorsUiState(
-                isLoading = false,
-                snapshot = GuidedSensorsSnapshot(
-                    items = listOf(
-                        GuidedSensorItem(
-                            type = SensorTestType.ACCELEROMETER,
-                            isAvailable = true,
-                            latestReadingText = "X: 0.12 • Y: 9.78 • Z: 0.34 m/s²",
-                            progressFraction = 1f,
-                            thresholdDescription = "Movimiento detectado",
-                            status = IndividualSensorStatus.PASSED
-                        ),
-                        GuidedSensorItem(
-                            type = SensorTestType.GYROSCOPE,
-                            isAvailable = true,
-                            latestReadingText = "Sin rotación registrada",
-                            progressFraction = 0.25f,
-                            thresholdDescription = "Giro requerido",
-                            status = IndividualSensorStatus.FAILED
-                        ),
-                        GuidedSensorItem(
-                            type = SensorTestType.LIGHT,
-                            isAvailable = true,
-                            latestReadingText = "185 lx",
-                            progressFraction = 0f,
-                            thresholdDescription = "Cambio de luz",
-                            status = IndividualSensorStatus.PENDING
-                        ),
-                        GuidedSensorItem(
-                            type = SensorTestType.PROXIMITY,
-                            isAvailable = false,
-                            latestReadingText = "",
-                            progressFraction = 0f,
-                            thresholdDescription = "",
-                            status = IndividualSensorStatus.UNAVAILABLE
-                        )
-                    )
-                ),
-                lastRecordedStatus = TestStatus.FAILED
             ),
             onNavigateBack = {},
             onRestartObserving = {},

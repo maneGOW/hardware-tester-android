@@ -1,6 +1,7 @@
 package com.manegow.hardwaretester.feature.display
 
 import android.app.Activity
+import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -66,6 +67,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,7 +81,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalView
@@ -93,6 +94,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.manegow.hardwaretester.core.model.HardwareTestState
 import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 
@@ -110,6 +112,7 @@ fun DisplayTestScreen(
                 step = state.currentSolidColor,
                 stepNumber = state.solidColorIndex + 1,
                 totalSteps = SolidColorStep.entries.size,
+                isLastStep = state.isLastSolidColor,
                 onNextColor = viewModel::nextSolidColor,
                 onMarkFailed = { viewModel.markSubTestFailed(DisplaySubTestType.SOLID_COLORS) },
                 onExit = viewModel::closeRunner
@@ -171,7 +174,7 @@ fun DisplayTestScreen(
                 columns = state.config.checkerboardColumns,
                 rows = state.config.checkerboardRows,
                 onMarkFailed = { viewModel.markSubTestFailed(DisplaySubTestType.CHECKERBOARD) },
-                onDone = viewModel::closeRunner
+                onDone = viewModel::completeCheckerboardInspection
             )
             return
         }
@@ -241,6 +244,14 @@ private fun DisplaySelectorContent(
         TestStatus.FAILED -> "Con falla"
     }
 
+    val testStateLabel = when (state.moduleTestState) {
+        HardwareTestState.IDLE -> "En espera"
+        HardwareTestState.RUNNING -> "En curso"
+        HardwareTestState.PASSED -> "Aprobado"
+        HardwareTestState.FAILED -> "Con falla"
+        HardwareTestState.UNSUPPORTED -> "No soportado"
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -255,10 +266,11 @@ private fun DisplaySelectorContent(
                         Text(
                             text = "Pantalla y Táctil",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Estado en sesión: $moduleStatusLabel",
+                            text = "Estado: $testStateLabel • Sesión: $moduleStatusLabel",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -268,7 +280,8 @@ private fun DisplaySelectorContent(
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Regresar"
+                            contentDescription = "Regresar",
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 },
@@ -276,7 +289,8 @@ private fun DisplaySelectorContent(
                     IconButton(onClick = onResetAll) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Reiniciar pruebas de pantalla"
+                            contentDescription = "Reiniciar pruebas de pantalla",
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
@@ -300,7 +314,8 @@ private fun DisplaySelectorContent(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = MaterialTheme.colorScheme.onSurface
                         )
                     ) {
                         Column(
@@ -317,7 +332,8 @@ private fun DisplaySelectorContent(
                                 Text(
                                     text = "Pruebas de panel y táctil",
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = "$reviewedCount / ${state.resolvedItems.size} revisadas",
@@ -395,7 +411,8 @@ private fun DisplaySelectorContent(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            contentColor = MaterialTheme.colorScheme.onSurface
                         )
                     ) {
                         Row(
@@ -408,6 +425,7 @@ private fun DisplaySelectorContent(
                             Surface(
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                 modifier = Modifier.size(42.dp)
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
@@ -428,6 +446,7 @@ private fun DisplaySelectorContent(
                                     text = item.type.title,
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -438,7 +457,8 @@ private fun DisplaySelectorContent(
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(999.dp),
-                                        color = badgeContainer
+                                        color = badgeContainer,
+                                        contentColor = badgeContent
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -538,7 +558,8 @@ private fun DisplayCounterPill(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(10.dp),
-        color = containerColor
+        color = containerColor,
+        contentColor = contentColor
     ) {
         Column(
             modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
@@ -584,15 +605,16 @@ private fun SolidColorRunnerOverlay(
     step: SolidColorStep,
     stepNumber: Int,
     totalSteps: Int,
+    isLastStep: Boolean,
     onNextColor: () -> Unit,
     onMarkFailed: () -> Unit,
     onExit: () -> Unit
 ) {
     val contentColor = if (step.usesLightForeground) Color.White else Color.Black
     val pillBg = if (step.usesLightForeground) {
-        Color.Black.copy(alpha = 0.42f)
+        Color.Black.copy(alpha = 0.55f)
     } else {
-        Color.White.copy(alpha = 0.65f)
+        Color.White.copy(alpha = 0.72f)
     }
     var controlsVisible by remember { mutableStateOf(true) }
 
@@ -619,13 +641,15 @@ private fun SolidColorRunnerOverlay(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    onClick = onNextColor,
+                    onClick = if (isLastStep) onExit else onNextColor,
                     color = pillBg,
                     contentColor = contentColor,
                     shape = RoundedCornerShape(10.dp)
                 ) {
+                    val actionLabel = if (isLastStep) "Finalizado • Salir" else "Siguiente"
                     Text(
-                        text = "${step.label} ($stepNumber/$totalSteps) • Siguiente",
+                        text = "${step.label} ($stepNumber/$totalSteps) • $actionLabel",
+                        color = contentColor,
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
@@ -649,10 +673,12 @@ private fun SolidColorRunnerOverlay(
                                 Icons.Outlined.Visibility
                             },
                             contentDescription = null,
+                            tint = contentColor,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = if (controlsVisible) "Ocultar" else "Controles",
+                            color = contentColor,
                             style = MaterialTheme.typography.labelMedium
                         )
                     }
@@ -675,10 +701,12 @@ private fun SolidColorRunnerOverlay(
                             Icon(
                                 imageVector = Icons.Outlined.ErrorOutline,
                                 contentDescription = null,
+                                tint = contentColor,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = "Marcar falla",
+                                color = contentColor,
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
@@ -698,10 +726,12 @@ private fun SolidColorRunnerOverlay(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = null,
+                                tint = contentColor,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = "Salir",
+                                color = contentColor,
                                 style = MaterialTheme.typography.labelMedium
                             )
                         }
@@ -725,16 +755,22 @@ private fun TouchGridRunnerOverlay(
 
     fun cellIndexAt(offset: Offset): Int? {
         if (gridSize.width <= 0 || gridSize.height <= 0) return null
+        if (config.gridColumns <= 0 || config.gridRows <= 0) return null
         val col = ((offset.x / gridSize.width) * config.gridColumns)
             .toInt()
             .coerceIn(0, config.gridColumns - 1)
         val row = ((offset.y / gridSize.height) * config.gridRows)
             .toInt()
             .coerceIn(0, config.gridRows - 1)
-        return row * config.gridColumns + col
+        val idx = row * config.gridColumns + col
+        return idx.takeIf { it in 0 until config.totalCells }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface)
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -764,12 +800,12 @@ private fun TouchGridRunnerOverlay(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
+                                .border(0.5.dp, MaterialTheme.colorScheme.outline)
                                 .background(
                                     if (isTouched) {
                                         MaterialTheme.colorScheme.primaryContainer
                                     } else {
-                                        MaterialTheme.colorScheme.surface
+                                        MaterialTheme.colorScheme.surfaceContainerLow
                                     }
                                 )
                         )
@@ -789,7 +825,8 @@ private fun TouchGridRunnerOverlay(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Text(
@@ -798,6 +835,7 @@ private fun TouchGridRunnerOverlay(
                     } else {
                         "Táctil: ${touchedCellIndices.size}/${config.totalCells}"
                     },
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
@@ -806,12 +844,13 @@ private fun TouchGridRunnerOverlay(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
                     onClick = onMarkFailed,
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.92f),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.95f),
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
                         text = "Falla",
+                        color = MaterialTheme.colorScheme.onErrorContainer,
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
@@ -824,6 +863,7 @@ private fun TouchGridRunnerOverlay(
                 ) {
                     Text(
                         text = "Listo",
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                     )
@@ -842,6 +882,7 @@ private fun MultiTouchRunnerOverlay(
     onDone: () -> Unit
 ) {
     val activePointers = remember { mutableStateMapOf<Long, Offset>() }
+    var activeCount by remember { mutableIntStateOf(0) }
 
     Box(
         modifier = Modifier
@@ -851,28 +892,16 @@ private fun MultiTouchRunnerOverlay(
                 awaitPointerEventScope {
                     while (true) {
                         val event = awaitPointerEvent()
-                        when (event.type) {
-                            PointerEventType.Press,
-                            PointerEventType.Move,
-                            PointerEventType.Release -> {
-                                event.changes.forEach { change ->
-                                    if (change.pressed) {
-                                        activePointers[change.id.value] = change.position
-                                    } else {
-                                        activePointers.remove(change.id.value)
-                                    }
-                                }
-                            }
-                            else -> {
-                                event.changes.forEach { change ->
-                                    if (!change.pressed) {
-                                        activePointers.remove(change.id.value)
-                                    }
-                                }
+                        activePointers.clear()
+                        event.changes.forEach { change ->
+                            if (change.pressed) {
+                                activePointers[change.id.value] = change.position
                             }
                         }
-                        if (activePointers.isNotEmpty()) {
-                            onActivePointersChanged(activePointers.size)
+                        val count = activePointers.size
+                        activeCount = count
+                        if (count > 0) {
+                            onActivePointersChanged(count)
                         }
                     }
                 }
@@ -906,11 +935,12 @@ private fun MultiTouchRunnerOverlay(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = Color.Black.copy(alpha = 0.75f),
+                color = Color.Black.copy(alpha = 0.80f),
+                contentColor = Color.White,
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Text(
-                    text = "Activos: ${activePointers.size} • Máx: $maxSimultaneousTouches (mín. $minPointers)",
+                    text = "Activos: $activeCount • Máx: $maxSimultaneousTouches (mín. $minPointers)",
                     color = Color.White,
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -920,12 +950,13 @@ private fun MultiTouchRunnerOverlay(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
                     onClick = onMarkFailed,
-                    color = Color.Black.copy(alpha = 0.75f),
+                    color = Color.Black.copy(alpha = 0.80f),
                     contentColor = Color.White,
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
                         text = "Falla",
+                        color = Color.White,
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
@@ -938,6 +969,7 @@ private fun MultiTouchRunnerOverlay(
                 ) {
                     Text(
                         text = "Listo",
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                     )
@@ -1001,7 +1033,8 @@ private fun RefreshRateRunnerOverlay(
             Text(
                 text = "Tasa de refresco (Hz / FPS)",
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
             )
             OutlinedButton(
                 onClick = onMarkFailed,
@@ -1019,7 +1052,8 @@ private fun RefreshRateRunnerOverlay(
             Text(
                 text = if (measuredHz > 0) "$measuredHz Hz" else "Midiendo...",
                 style = MaterialTheme.typography.displayMedium,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = "Muestras de cuadro: $samplesCount",
@@ -1090,7 +1124,8 @@ private fun SweepRunnerOverlay(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = Color.Black.copy(alpha = 0.70f),
+                color = Color.Black.copy(alpha = 0.78f),
+                contentColor = Color.White,
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Text(
@@ -1104,12 +1139,13 @@ private fun SweepRunnerOverlay(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
                     onClick = onMarkFailed,
-                    color = Color.Black.copy(alpha = 0.70f),
+                    color = Color.Black.copy(alpha = 0.78f),
                     contentColor = Color.White,
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
                         text = "Falla",
+                        color = Color.White,
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
@@ -1122,6 +1158,7 @@ private fun SweepRunnerOverlay(
                 ) {
                     Text(
                         text = "Listo",
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                     )
@@ -1168,7 +1205,8 @@ private fun CheckerboardRunnerOverlay(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = Color.Black.copy(alpha = 0.75f),
+                color = Color.Black.copy(alpha = 0.80f),
+                contentColor = Color.White,
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Text(
@@ -1182,12 +1220,13 @@ private fun CheckerboardRunnerOverlay(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Surface(
                     onClick = onMarkFailed,
-                    color = Color.Black.copy(alpha = 0.75f),
+                    color = Color.Black.copy(alpha = 0.80f),
                     contentColor = Color.White,
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
                         text = "Falla",
+                        color = Color.White,
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     )
@@ -1200,6 +1239,7 @@ private fun CheckerboardRunnerOverlay(
                 ) {
                     Text(
                         text = "Listo",
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
                         style = MaterialTheme.typography.labelMedium,
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
                     )
@@ -1224,10 +1264,14 @@ private fun DisplaySelectorInitialPreview() {
     }
 }
 
-@Preview(showBackground = true, name = "Pantalla - Con resultados")
+@Preview(
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    name = "Pantalla - Con resultados (Dark)"
+)
 @Composable
-private fun DisplaySelectorWithResultsPreview() {
-    HardwareTesterTheme {
+private fun DisplaySelectorWithResultsDarkPreview() {
+    HardwareTesterTheme(darkTheme = true) {
         DisplaySelectorContent(
             state = DisplayUiState(
                 visitedSolidColors = SolidColorStep.entries.toSet(),
@@ -1259,6 +1303,7 @@ private fun SolidColorRunnerPreview() {
             step = SolidColorStep.entries.first(),
             stepNumber = 1,
             totalSteps = SolidColorStep.entries.size,
+            isLastStep = false,
             onNextColor = {},
             onMarkFailed = {},
             onExit = {}
@@ -1266,13 +1311,17 @@ private fun SolidColorRunnerPreview() {
     }
 }
 
-@Preview(showBackground = true, name = "Runner - Cuadrícula táctil")
+@Preview(
+    showBackground = true,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+    name = "Runner - Cuadrícula táctil (Dark)"
+)
 @Composable
-private fun TouchGridRunnerPreview() {
+private fun TouchGridRunnerDarkPreview() {
     val config = DisplayTouchConfig()
     val partialTouches = (0 until config.totalCells / 2).toSet()
 
-    HardwareTesterTheme {
+    HardwareTesterTheme(darkTheme = true) {
         TouchGridRunnerOverlay(
             config = config,
             touchedCellIndices = partialTouches,

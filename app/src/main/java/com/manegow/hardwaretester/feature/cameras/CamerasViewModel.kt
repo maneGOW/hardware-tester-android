@@ -1,17 +1,13 @@
 package com.manegow.hardwaretester.feature.cameras
 
-import android.content.Context
-import android.content.pm.PackageManager
+import android.annotation.SuppressLint
 import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraManager
-import android.hardware.camera2.CameraMetadata
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.manegow.hardwaretester.core.data.DiagnosticSessionRepository
 import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.model.TestStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
-import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,7 +17,7 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class CamerasViewModel @Inject constructor(
-    @ApplicationContext private val context: Context,
+    private val cameraController: CameraHardwareController,
     private val sessionRepository: DiagnosticSessionRepository
 ) : ViewModel() {
 
@@ -60,44 +56,69 @@ class CamerasViewModel @Inject constructor(
     fun startGuidedTestForStep(step: CameraSubTestType = _uiState.value.selectedStep) {
         selectStep(step)
         when (step) {
-            CameraSubTestType.REAR_CAMERA -> {
-                inspectCameras()
-                openPreview(CameraCharacteristics.LENS_FACING_BACK)
-            }
-            CameraSubTestType.FRONT_CAMERA -> {
-                inspectCameras()
-                openPreview(CameraCharacteristics.LENS_FACING_FRONT)
-            }
+            CameraSubTestType.REAR_CAMERA -> openPreview(CameraCharacteristics.LENS_FACING_BACK)
+            CameraSubTestType.FRONT_CAMERA -> openPreview(CameraCharacteristics.LENS_FACING_FRONT)
             CameraSubTestType.AUTOFOCUS -> {
-                checkAutofocus()
-                openPreview(CameraCharacteristics.LENS_FACING_BACK)
+                val report = cameraController.inspectCameras()
+                val afDetail = if (report.supportsAutofocus) {
+                    "Enfoque automático soportado"
+                } else {
+                    "Foco fijo reportado (sin AF)"
+                }
+                _uiState.update {
+                    it.copy(
+                        detectedCameras = report.cameras,
+                        autofocusDetail = afDetail,
+                        activeLensFacing = CameraCharacteristics.LENS_FACING_BACK,
+                        isPreviewActive = true,
+                        statusMessage = null
+                    )
+                }
             }
-            CameraSubTestType.FLASHLIGHT -> {
-                toggleFlashlight()
-            }
-        }
-    }
-
-    fun selectCameraById(cameraId: String) {
-        val info = _uiState.value.detectedCameras.firstOrNull { it.id == cameraId } ?: return
-        _uiState.update {
-            it.copy(
-                activeCameraId = info.id,
-                activeLensFacing = info.lensFacing,
-                isPreviewActive = true,
-                statusMessage = null
-            )
+            CameraSubTestType.FLASHLIGHT -> toggleFlashlight()
         }
     }
 
     fun openPreview(lensFacing: Int) {
-        inspectCameras()
-        val matchedId = _uiState.value.detectedCameras.firstOrNull { it.lensFacing == lensFacing }?.id
+        val report = cameraController.inspectCameras()
+        val matchedId = report.cameras.firstOrNull { it.lensFacing == lensFacing }?.id
+
+        if (!report.hasAnyCameraFeature) {
+            _uiState.update {
+                it.copy(
+                    detectedCameras = emptyList(),
+                    isPreviewActive = false,
+                    rearCameraStatus = CameraSubTestStatus.FAILED,
+                    rearCameraDetail = "Sin cámara reportada en el equipo",
+                    frontCameraStatus = CameraSubTestStatus.FAILED,
+                    frontCameraDetail = "Sin cámara reportada en el equipo",
+                    statusMessage = "El dispositivo no reporta hardware de cámara"
+                )
+            }
+            return
+        }
+
+        val rearDetail = if (report.rearCount > 0) {
+            "${report.rearCount} cámara(s) trasera(s) detectada(s) • Verifica imagen"
+        } else {
+            "Cámara trasera no encontrada"
+        }
+        val frontDetail = when {
+            report.frontCount > 0 && report.auxCount > 0 ->
+                "${report.frontCount} frontal(es) + ${report.auxCount} lente(s) extra • Verifica imagen"
+            report.frontCount > 0 ->
+                "${report.frontCount} cámara(s) frontal(es) detectada(s) • Verifica imagen"
+            else -> "Cámara frontal no encontrada"
+        }
+
         _uiState.update {
             it.copy(
+                detectedCameras = report.cameras,
                 activeLensFacing = lensFacing,
                 activeCameraId = matchedId,
                 isPreviewActive = true,
+                rearCameraDetail = rearDetail,
+                frontCameraDetail = frontDetail,
                 statusMessage = null
             )
         }
@@ -105,6 +126,15 @@ class CamerasViewModel @Inject constructor(
 
     fun closePreview() {
         _uiState.update { it.copy(isPreviewActive = false) }
+    }
+
+    fun onPermissionDenied(message: String = "Permiso de cámara denegado") {
+        _uiState.update {
+            it.copy(
+                isPreviewActive = false,
+                statusMessage = message
+            )
+        }
     }
 
     fun onPreviewError(message: String) {
@@ -128,42 +158,29 @@ class CamerasViewModel @Inject constructor(
     }
 
     fun toggleFlashlight() {
-        val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
-        val flashCameraId = findFlashCameraId(cameraManager)
-
-        if (cameraManager == null || flashCameraId == null) {
-            _uiState.update {
-                it.copy(
-                    isTorchOn = false,
-                    flashlightStatus = CameraSubTestStatus.FAILED,
-                    flashlightDetail = "Sin cámara con flash/linterna disponible"
-                )
-            }
-            return
-        }
-
         val nextTorchState = !_uiState.value.isTorchOn
-        try {
-            cameraManager.setTorchMode(flashCameraId, nextTorchState)
+        val result = cameraController.setFlashlightEnabled(nextTorchState)
+
+        result.onSuccess { flashId ->
             _uiState.update {
                 it.copy(
                     isTorchOn = nextTorchState,
                     flashlightStatus = CameraSubTestStatus.PASSED,
                     flashlightDetail = if (nextTorchState) {
-                        "Linterna encendida (ID $flashCameraId)"
+                        "Linterna encendida (ID $flashId)"
                     } else {
-                        "Linterna probada y apagada (ID $flashCameraId)"
+                        "Linterna apagada tras prueba (ID $flashId)"
                     },
                     statusMessage = null
                 )
             }
-        } catch (ex: Exception) {
+        }.onFailure { error ->
             _uiState.update {
                 it.copy(
                     isTorchOn = false,
                     flashlightStatus = CameraSubTestStatus.FAILED,
-                    flashlightDetail = "Error al controlar linterna",
-                    statusMessage = ex.localizedMessage ?: "No se pudo cambiar el estado del flash"
+                    flashlightDetail = "Sin flash/linterna o error al controlar",
+                    statusMessage = error.localizedMessage ?: "No se pudo cambiar el estado del flash"
                 )
             }
         }
@@ -178,14 +195,13 @@ class CamerasViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     selectedStep = nextStep,
-                    isPreviewActive = nextStep == CameraSubTestType.REAR_CAMERA ||
-                            nextStep == CameraSubTestType.FRONT_CAMERA ||
-                            nextStep == CameraSubTestType.AUTOFOCUS,
+                    isPreviewActive = false,
                     activeLensFacing = if (nextStep == CameraSubTestType.FRONT_CAMERA) {
                         CameraCharacteristics.LENS_FACING_FRONT
                     } else {
                         CameraCharacteristics.LENS_FACING_BACK
-                    }
+                    },
+                    statusMessage = null
                 )
             }
         }
@@ -208,7 +224,7 @@ class CamerasViewModel @Inject constructor(
     }
 
     fun resetAllTests() {
-        turnOffTorchSilently()
+        cameraController.turnOffFlashlightSilently()
         _uiState.update {
             it.copy(
                 selectedStep = CameraSubTestType.REAR_CAMERA,
@@ -230,7 +246,7 @@ class CamerasViewModel @Inject constructor(
     }
 
     fun markModuleResult(status: TestStatus) {
-        turnOffTorchSilently()
+        cameraController.turnOffFlashlightSilently()
         val current = _uiState.value
         val total = CameraSubTestType.entries.size
         val summary = when (status) {
@@ -262,105 +278,9 @@ class CamerasViewModel @Inject constructor(
         }
     }
 
+    @SuppressLint("EmptySuperCall")
     override fun onCleared() {
-        turnOffTorchSilently()
+        cameraController.turnOffFlashlightSilently()
         super.onCleared()
-    }
-
-    private fun turnOffTorchSilently() {
-        if (!_uiState.value.isTorchOn) return
-        val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return
-        val flashCameraId = findFlashCameraId(cameraManager) ?: return
-        runCatching { cameraManager.setTorchMode(flashCameraId, false) }
-    }
-
-    private fun inspectCameras() {
-        if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
-            _uiState.update {
-                it.copy(
-                    detectedCameras = emptyList(),
-                    rearCameraStatus = CameraSubTestStatus.FAILED,
-                    rearCameraDetail = "Sin cámara reportada en el equipo",
-                    frontCameraStatus = CameraSubTestStatus.FAILED,
-                    frontCameraDetail = "Sin cámara reportada en el equipo"
-                )
-            }
-            return
-        }
-
-        val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
-        val ids = runCatching { cameraManager?.cameraIdList.orEmpty() }.getOrDefault(emptyArray())
-
-        val cameras = ids.mapIndexedNotNull { index, id ->
-            val chars = runCatching { cameraManager?.getCameraCharacteristics(id) }.getOrNull() ?: return@mapIndexedNotNull null
-            val facing = chars.get(CameraCharacteristics.LENS_FACING) ?: CameraCharacteristics.LENS_FACING_BACK
-            val hasFlash = chars.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-            val afModes = chars.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES) ?: intArrayOf()
-            val supportsAf = afModes.any { mode -> mode != CameraMetadata.CONTROL_AF_MODE_OFF }
-
-            val baseLabel = when (facing) {
-                CameraCharacteristics.LENS_FACING_BACK -> "Trasera"
-                CameraCharacteristics.LENS_FACING_FRONT -> "Frontal / IR"
-                CameraCharacteristics.LENS_FACING_EXTERNAL -> "Externa / Aux"
-                else -> "Lente"
-            }
-            DetectedCameraInfo(
-                id = id,
-                label = "$baseLabel #$index (ID $id)",
-                lensFacing = facing,
-                hasFlash = hasFlash,
-                supportsAutofocus = supportsAf
-            )
-        }
-
-        val rearCount = cameras.count { it.lensFacing == CameraCharacteristics.LENS_FACING_BACK }
-        val frontCount = cameras.count { it.lensFacing == CameraCharacteristics.LENS_FACING_FRONT }
-        val auxCount = cameras.count {
-            it.lensFacing != CameraCharacteristics.LENS_FACING_BACK &&
-                    it.lensFacing != CameraCharacteristics.LENS_FACING_FRONT
-        }
-
-        val frontDetail = when {
-            frontCount > 0 && auxCount > 0 -> "$frontCount frontal(es) + $auxCount lente(s) extra detectado(s)"
-            frontCount > 0 -> "$frontCount cámara(s) frontal(es) detectada(s)"
-            else -> "Cámara frontal no encontrada"
-        }
-
-        _uiState.update {
-            it.copy(
-                detectedCameras = cameras,
-                rearCameraStatus = if (rearCount > 0) CameraSubTestStatus.PASSED else CameraSubTestStatus.FAILED,
-                rearCameraDetail = if (rearCount > 0) "$rearCount cámara(s) trasera(s) detectada(s)" else "Cámara trasera no encontrada",
-                frontCameraStatus = if (frontCount > 0) CameraSubTestStatus.PASSED else CameraSubTestStatus.FAILED,
-                frontCameraDetail = frontDetail
-            )
-        }
-    }
-
-    private fun checkAutofocus() {
-        val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
-        val ids = runCatching { cameraManager?.cameraIdList.orEmpty() }.getOrDefault(emptyArray())
-
-        val supportsAf = ids.any { id ->
-            val chars = runCatching { cameraManager?.getCameraCharacteristics(id) }.getOrNull()
-            val modes = chars?.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES) ?: return@any false
-            modes.any { mode -> mode != CameraMetadata.CONTROL_AF_MODE_OFF }
-        }
-
-        _uiState.update {
-            it.copy(
-                autofocusStatus = if (supportsAf) CameraSubTestStatus.PASSED else CameraSubTestStatus.FAILED,
-                autofocusDetail = if (supportsAf) "Enfoque automático soportado" else "Sin enfoque automático reportado"
-            )
-        }
-    }
-
-    private fun findFlashCameraId(cameraManager: CameraManager?): String? {
-        if (cameraManager == null) return null
-        val ids = runCatching { cameraManager.cameraIdList }.getOrDefault(emptyArray())
-        return ids.firstOrNull { id ->
-            val chars = runCatching { cameraManager.getCameraCharacteristics(id) }.getOrNull()
-            chars?.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-        }
     }
 }

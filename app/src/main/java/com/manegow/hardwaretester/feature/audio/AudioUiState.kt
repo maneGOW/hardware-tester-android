@@ -54,7 +54,7 @@ data class AudioUiState(
                 }
 
                 AudioSubTestType.MICROPHONE -> {
-                    val dbPart = micPeakDb?.let { " • Pico ${it} dBFS" } ?: ""
+                    val dbPart = micPeakDb?.let { " • Pico $it dBFS" } ?: ""
                     val text = when (micResult) {
                         AudioSubTestStatus.PASSED -> "Auto: señal captada$dbPart"
                         AudioSubTestStatus.FAILED -> "Auto: señal baja o nula$dbPart"

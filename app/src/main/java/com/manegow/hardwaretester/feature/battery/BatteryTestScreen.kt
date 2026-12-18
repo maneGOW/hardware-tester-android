@@ -47,12 +47,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.manegow.hardwaretester.core.model.HardwareTestState
 import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 import java.util.Locale
@@ -97,6 +99,16 @@ fun BatteryTestContent(
         TestStatus.FAILED -> "Con falla"
     }
 
+    val testStateBadgeText = when (state.testState) {
+        HardwareTestState.IDLE -> "En espera"
+        HardwareTestState.RUNNING -> "En curso"
+        HardwareTestState.PASSED -> "Aprobado"
+        HardwareTestState.FAILED -> "Con falla"
+        HardwareTestState.UNSUPPORTED -> "No soportado"
+    }
+
+    val errorText = state.errorReason?.toUserMessage()
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -114,7 +126,7 @@ fun BatteryTestContent(
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Estado en sesión: $recordedLabel",
+                            text = "Prueba: $testStateBadgeText • Sesión: $recordedLabel",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -129,7 +141,18 @@ fun BatteryTestContent(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onRefresh) {
+                    if (state.isRefreshing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .size(20.dp),
+                            strokeWidth = 2.dp
+                        )
+                    }
+                    IconButton(
+                        onClick = onRefresh,
+                        enabled = !state.isRefreshing
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = "Refrescar lectura ahora"
@@ -158,9 +181,59 @@ fun BatteryTestContent(
                     )
                 }
 
+                if (errorText != null) {
+                    item(key = "error_banner_card") {
+                        val isUnsupported = state.testState == HardwareTestState.UNSUPPORTED ||
+                                state.errorReason == BatteryErrorReason.UNSUPPORTED_HARDWARE
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isUnsupported) {
+                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                } else {
+                                    MaterialTheme.colorScheme.errorContainer
+                                }
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = if (isUnsupported) {
+                                        "Lectura no soportada"
+                                    } else {
+                                        "Error de lectura"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isUnsupported) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    }
+                                )
+                                Text(
+                                    text = errorText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (isUnsupported) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.onErrorContainer
+                                    }
+                                )
+                                OutlinedButton(onClick = onRefresh) {
+                                    Text("Reintentar")
+                                }
+                            }
+                        }
+                    }
+                }
+
                 item(key = "telemetry_card") {
                     when {
-                        state.isLoading -> {
+                        state.isInitialLoading && state.reading == null -> {
                             Card(
                                 modifier = Modifier.fillMaxWidth(),
                                 shape = RoundedCornerShape(16.dp),
@@ -180,36 +253,6 @@ fun BatteryTestContent(
                                         text = "Leyendo sensores de batería en tiempo real...",
                                         style = MaterialTheme.typography.bodyMedium
                                     )
-                                }
-                            }
-                        }
-
-                        state.errorMessage != null -> {
-                            Card(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer
-                                )
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = "Error de lectura",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onErrorContainer
-                                    )
-                                    Text(
-                                        text = state.errorMessage,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onErrorContainer
-                                    )
-                                    OutlinedButton(onClick = onRefresh) {
-                                        Text("Reintentar")
-                                    }
                                 }
                             }
                         }
@@ -259,6 +302,12 @@ fun BatteryTestContent(
             }
         }
     }
+}
+
+private fun BatteryErrorReason.toUserMessage(): String = when (this) {
+    BatteryErrorReason.READ_FAILED -> "No se pudo leer el estado de la batería."
+    BatteryErrorReason.OBSERVATION_INTERRUPTED -> "Se interrumpió la lectura continua de la batería."
+    BatteryErrorReason.UNSUPPORTED_HARDWARE -> "Este dispositivo no expone lectura completa de batería."
 }
 
 @Composable
@@ -455,7 +504,11 @@ private fun BatteryTelemetryCard(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Lectura automática en vivo",
+                            text = if (state.isRefreshing) {
+                                "Actualizando lectura..."
+                            } else {
+                                "Lectura automática en vivo"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -602,8 +655,8 @@ private fun MetricTile(
 private data class QuadPromptStyle(
     val title: String,
     val instruction: String,
-    val container: androidx.compose.ui.graphics.Color,
-    val content: androidx.compose.ui.graphics.Color
+    val container: Color,
+    val content: Color
 )
 
 @Preview(showBackground = true, name = "Batería - Guía automática")
@@ -612,7 +665,9 @@ private fun BatteryTestPreview() {
     HardwareTesterTheme {
         BatteryTestContent(
             state = BatteryUiState(
-                isLoading = false,
+                isInitialLoading = false,
+                isRefreshing = false,
+                testState = HardwareTestState.RUNNING,
                 reading = BatteryReading(
                     levelPercent = 84,
                     voltageVolts = 4.12f,

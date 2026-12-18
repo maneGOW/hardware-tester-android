@@ -66,7 +66,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AudioTestScreen(
     onNavigateBack: () -> Unit,
@@ -95,6 +94,42 @@ fun AudioTestScreen(
         }
     }
 
+    AudioTestContent(
+        state = state,
+        onNavigateBack = onNavigateBack,
+        onResetAllTests = viewModel::resetAllTests,
+        onOpenSubTest = viewModel::openSubTest,
+        onCloseRunner = viewModel::closeRunner,
+        onRunAutoOutputTest = viewModel::runAutoOutputTest,
+        onOverrideOutputStatus = viewModel::overrideOutputStatus,
+        onStartMicRecording = ::triggerMicRecord,
+        onPlayRecordedSample = viewModel::playRecordedSample,
+        onOverrideMicStatus = viewModel::overrideMicrophoneStatus,
+        onMarkModuleFailed = { viewModel.markModuleResult(TestStatus.FAILED) },
+        onMarkModulePassed = {
+            viewModel.markModuleResult(TestStatus.PASSED)
+            onNavigateBack()
+        }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AudioTestContent(
+    state: AudioUiState,
+    onNavigateBack: () -> Unit,
+    onResetAllTests: () -> Unit,
+    onOpenSubTest: (AudioSubTestType) -> Unit,
+    onCloseRunner: () -> Unit,
+    onRunAutoOutputTest: (Boolean) -> Unit,
+    onOverrideOutputStatus: (Boolean, AudioSubTestStatus) -> Unit,
+    onStartMicRecording: () -> Unit,
+    onPlayRecordedSample: () -> Unit,
+    onOverrideMicStatus: (AudioSubTestStatus) -> Unit,
+    onMarkModuleFailed: () -> Unit,
+    onMarkModulePassed: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     when (state.activeRunner) {
         ActiveAudioRunner.SPEAKER -> {
             OutputAutoRunnerContent(
@@ -106,10 +141,11 @@ fun AudioTestScreen(
                 isPlaying = state.isTonePlaying,
                 result = state.speakerResult,
                 diagnosticNote = state.outputDiagnosticNote,
-                onRunAutoTest = { viewModel.runAutoOutputTest(forEarpiece = false) },
-                onMarkFailed = { viewModel.overrideOutputStatus(forEarpiece = false, AudioSubTestStatus.FAILED) },
-                onMarkPassed = { viewModel.overrideOutputStatus(forEarpiece = false, AudioSubTestStatus.PASSED) },
-                onClose = viewModel::closeRunner
+                onRunAutoTest = { onRunAutoOutputTest(false) },
+                onMarkFailed = { onOverrideOutputStatus(false, AudioSubTestStatus.FAILED) },
+                onMarkPassed = { onOverrideOutputStatus(false, AudioSubTestStatus.PASSED) },
+                onClose = onCloseRunner,
+                modifier = modifier
             )
             return
         }
@@ -124,10 +160,11 @@ fun AudioTestScreen(
                 isPlaying = state.isTonePlaying,
                 result = state.earpieceResult,
                 diagnosticNote = state.outputDiagnosticNote,
-                onRunAutoTest = { viewModel.runAutoOutputTest(forEarpiece = true) },
-                onMarkFailed = { viewModel.overrideOutputStatus(forEarpiece = true, AudioSubTestStatus.FAILED) },
-                onMarkPassed = { viewModel.overrideOutputStatus(forEarpiece = true, AudioSubTestStatus.PASSED) },
-                onClose = viewModel::closeRunner
+                onRunAutoTest = { onRunAutoOutputTest(true) },
+                onMarkFailed = { onOverrideOutputStatus(true, AudioSubTestStatus.FAILED) },
+                onMarkPassed = { onOverrideOutputStatus(true, AudioSubTestStatus.PASSED) },
+                onClose = onCloseRunner,
+                modifier = modifier
             )
             return
         }
@@ -141,11 +178,12 @@ fun AudioTestScreen(
                 possibleStaticDetected = state.possibleStaticDetected,
                 hasListenedToSample = state.hasListenedToSample,
                 statusMessage = state.statusMessage,
-                onRecordClick = ::triggerMicRecord,
-                onPlayClick = viewModel::playRecordedSample,
-                onMarkFailed = { viewModel.overrideMicrophoneStatus(AudioSubTestStatus.FAILED) },
-                onMarkPassed = { viewModel.overrideMicrophoneStatus(AudioSubTestStatus.PASSED) },
-                onClose = viewModel::closeRunner
+                onRecordClick = onStartMicRecording,
+                onPlayClick = onPlayRecordedSample,
+                onMarkFailed = { onOverrideMicStatus(AudioSubTestStatus.FAILED) },
+                onMarkPassed = { onOverrideMicStatus(AudioSubTestStatus.PASSED) },
+                onClose = onCloseRunner,
+                modifier = modifier
             )
             return
         }
@@ -165,7 +203,7 @@ fun AudioTestScreen(
     }
 
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -196,7 +234,7 @@ fun AudioTestScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = viewModel::resetAllTests) {
+                    IconButton(onClick = onResetAllTests) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = "Reiniciar pruebas de audio"
@@ -314,7 +352,7 @@ fun AudioTestScreen(
                     }
 
                     Card(
-                        onClick = { viewModel.openSubTest(item.type) },
+                        onClick = { onOpenSubTest(item.type) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
@@ -396,7 +434,7 @@ fun AudioTestScreen(
                             }
 
                             Button(
-                                onClick = { viewModel.openSubTest(item.type) },
+                                onClick = { onOpenSubTest(item.type) },
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                             ) {
@@ -420,7 +458,7 @@ fun AudioTestScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedButton(
-                    onClick = { viewModel.markModuleResult(TestStatus.FAILED) },
+                    onClick = onMarkModuleFailed,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp)
                 ) {
@@ -433,10 +471,7 @@ fun AudioTestScreen(
                     Text("Con falla")
                 }
                 Button(
-                    onClick = {
-                        viewModel.markModuleResult(TestStatus.PASSED)
-                        onNavigateBack()
-                    },
+                    onClick = onMarkModulePassed,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp)
                 ) {
@@ -516,7 +551,8 @@ private fun OutputAutoRunnerContent(
     onRunAutoTest: () -> Unit,
     onMarkFailed: () -> Unit,
     onMarkPassed: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val resultLabel = when (result) {
         AudioSubTestStatus.PASSED -> "OK"
@@ -525,7 +561,7 @@ private fun OutputAutoRunnerContent(
     }
 
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -691,7 +727,8 @@ private fun MicrophoneAutoRunnerContent(
     onPlayClick: () -> Unit,
     onMarkFailed: () -> Unit,
     onMarkPassed: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val phaseLabel = when (phase) {
         MicCapturePhase.IDLE -> "Listo para grabar"
@@ -708,7 +745,7 @@ private fun MicrophoneAutoRunnerContent(
     val canApprove = !possibleStaticDetected || hasListenedToSample
 
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -879,9 +916,19 @@ private fun MicrophoneAutoRunnerContent(
 @Composable
 private fun AudioSelectorInitialPreview() {
     HardwareTesterTheme {
-        AudioTestScreen(
+        AudioTestContent(
+            state = AudioUiState(),
             onNavigateBack = {},
-            viewModel = hiltViewModel()
+            onResetAllTests = {},
+            onOpenSubTest = {},
+            onCloseRunner = {},
+            onRunAutoOutputTest = {},
+            onOverrideOutputStatus = { _, _ -> },
+            onStartMicRecording = {},
+            onPlayRecordedSample = {},
+            onOverrideMicStatus = {},
+            onMarkModuleFailed = {},
+            onMarkModulePassed = {}
         )
     }
 }

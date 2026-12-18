@@ -5,6 +5,7 @@ import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.feature.display.ActiveDisplayRunner
 import com.manegow.hardwaretester.feature.display.DisplaySubTestType
+import com.manegow.hardwaretester.feature.display.DisplayTouchConfig
 import com.manegow.hardwaretester.feature.display.DisplayViewModel
 import com.manegow.hardwaretester.feature.display.SolidColorStep
 import com.manegow.hardwaretester.feature.display.SubTestStatus
@@ -27,6 +28,7 @@ import org.junit.Test
 class DisplayViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
+    private val testConfig = DisplayTouchConfig()
     private lateinit var repository: DiagnosticSessionRepository
     private lateinit var viewModel: DisplayViewModel
 
@@ -34,7 +36,7 @@ class DisplayViewModelTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         repository = DiagnosticSessionRepository()
-        viewModel = DisplayViewModel(repository)
+        viewModel = DisplayViewModel(repository, testConfig)
     }
 
     @After
@@ -43,7 +45,7 @@ class DisplayViewModelTest {
     }
 
     @Test
-    fun `openSolidColorRunner y nextSolidColor avanzan y cierran al llegar al final`() {
+    fun `openSolidColorRunner y nextSolidColor avanzan hasta el ultimo color y cierran con closeRunner`() {
         viewModel.openSolidColorRunner()
         assertEquals(ActiveDisplayRunner.SOLID_COLORS, viewModel.uiState.value.activeRunner)
         assertEquals(0, viewModel.uiState.value.solidColorIndex)
@@ -52,9 +54,16 @@ class DisplayViewModelTest {
         repeat(SolidColorStep.entries.size - 1) {
             viewModel.nextSolidColor()
         }
+        assertTrue(viewModel.uiState.value.isLastSolidColor)
         assertEquals(SolidColorStep.entries.size, viewModel.uiState.value.visitedSolidColors.size)
+        assertEquals(ActiveDisplayRunner.SOLID_COLORS, viewModel.uiState.value.activeRunner)
 
+        // Llamar nextSolidColor() en el último paso mantiene el último color sin salirse de golpe
         viewModel.nextSolidColor()
+        assertEquals(SolidColorStep.entries.lastIndex, viewModel.uiState.value.solidColorIndex)
+        assertEquals(ActiveDisplayRunner.SOLID_COLORS, viewModel.uiState.value.activeRunner)
+
+        viewModel.closeRunner()
         assertEquals(ActiveDisplayRunner.NONE, viewModel.uiState.value.activeRunner)
     }
 
@@ -97,7 +106,12 @@ class DisplayViewModelTest {
         assertTrue(viewModel.uiState.value.sweepCompleted)
 
         viewModel.openCheckerboardRunner()
+        assertEquals(ActiveDisplayRunner.CHECKERBOARD, viewModel.uiState.value.activeRunner)
+        assertFalse(viewModel.uiState.value.checkerboardInspected)
+
+        viewModel.completeCheckerboardInspection()
         assertTrue(viewModel.uiState.value.checkerboardInspected)
+        assertEquals(ActiveDisplayRunner.NONE, viewModel.uiState.value.activeRunner)
     }
 
     @Test

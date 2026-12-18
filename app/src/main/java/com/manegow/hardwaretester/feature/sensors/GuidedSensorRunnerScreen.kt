@@ -27,6 +27,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -75,11 +76,13 @@ fun GuidedSensorRunnerScreen(
     onRestartSensors: () -> Unit,
     onMarkFailed: () -> Unit,
     onClearOverride: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isStalled: Boolean = false
 ) {
     val isPassed = item.status == IndividualSensorStatus.PASSED
     val isFailed = item.status == IndividualSensorStatus.FAILED
     val isUnavailable = item.status == IndividualSensorStatus.UNAVAILABLE
+    val showTimeoutHint = isStalled && !isPassed && !isFailed && !isUnavailable
 
     val targetProgress = if (isPassed) 1f else item.progressFraction.coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(
@@ -255,6 +258,25 @@ fun GuidedSensorRunnerScreen(
                         )
                     }
 
+                    if (showTimeoutHint) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Sin lecturas suficientes aún. Reintenta el movimiento o marca falla si no responde.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+
                     when {
                         isPassed -> {
                             Row(
@@ -426,7 +448,6 @@ private fun SensorTutorialIllustration(
         val h = size.height
         val center = Offset(w * 0.5f, h * 0.52f)
 
-        // Halo ambiental suave detrás del dispositivo
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
@@ -444,7 +465,6 @@ private fun SensorTutorialIllustration(
             SensorTestType.GYROSCOPE -> {
                 val angle = if (isPassed) 0f else gyroAngle
 
-                // Órbita exterior con trazos punteados animados
                 rotate(degrees = if (isPassed) 0f else orbitSweep * 0.5f, pivot = center) {
                     drawArc(
                         color = accentColor.copy(alpha = if (isPassed) 0.35f else 0.75f),
@@ -469,7 +489,6 @@ private fun SensorTutorialIllustration(
                     }
                 }
 
-                // Teléfono girando suavemente
                 rotate(degrees = angle, pivot = center) {
                     drawSleekPhone(
                         center = center,
@@ -523,7 +542,6 @@ private fun SensorTutorialIllustration(
                     screenTint = activeColor.copy(alpha = 0.12f * lightPulse)
                 )
 
-                // Fuente de luz superior derecha con rayos animados
                 val sunCenter = Offset(w * 0.80f, h * 0.22f)
                 val sunRadius = (13.dp.toPx()) * (0.9f + 0.15f * lightPulse)
                 drawCircle(
@@ -570,7 +588,6 @@ private fun SensorTutorialIllustration(
                 )
 
                 val topSensor = Offset(phoneCenter.x, phoneCenter.y - h * 0.22f)
-                // Ondas expansivas desde el sensor superior
                 for (ring in 0..2) {
                     val p = ((wavePhase + ring * 0.33f) % 1f)
                     val radius = (8.dp.toPx()) + p * (22.dp.toPx())
@@ -583,7 +600,6 @@ private fun SensorTutorialIllustration(
                     )
                 }
 
-                // Mano/objeto acercándose
                 val approachShift = if (isPassed) {
                     12.dp.toPx()
                 } else {
@@ -636,14 +652,12 @@ private fun DrawScope.drawSleekPhone(
     val corner = 16.dp.toPx()
     val topLeft = Offset(center.x - width / 2f, center.y - height / 2f)
 
-    // Sombra suave inferior
     drawOval(
         color = Color.Black.copy(alpha = 0.12f),
         topLeft = Offset(center.x - width * 0.42f, topLeft.y + height + 6.dp.toPx()),
         size = Size(width * 0.84f, 8.dp.toPx())
     )
 
-    // Cuerpo del teléfono
     drawRoundRect(
         color = bodyColor,
         topLeft = topLeft,
@@ -651,7 +665,6 @@ private fun DrawScope.drawSleekPhone(
         cornerRadius = CornerRadius(corner, corner)
     )
 
-    // Pantalla interior
     val inset = 4.dp.toPx()
     drawRoundRect(
         color = screenTint,
@@ -660,7 +673,6 @@ private fun DrawScope.drawSleekPhone(
         cornerRadius = CornerRadius((corner - inset).coerceAtLeast(4f), (corner - inset).coerceAtLeast(4f))
     )
 
-    // Borde nítido
     drawRoundRect(
         color = borderColor,
         topLeft = topLeft,
@@ -669,7 +681,6 @@ private fun DrawScope.drawSleekPhone(
         style = Stroke(width = 2.dp.toPx())
     )
 
-    // Cámara / sensor superior
     drawCircle(
         color = borderColor,
         radius = 2.5.dp.toPx(),
@@ -741,7 +752,8 @@ private fun GuidedSensorRunnerGyroPreview() {
                 latestReadingText = "X: 0.42 • Y: -0.18 • Z: 0.05 rad/s",
                 progressFraction = 0.55f,
                 thresholdDescription = "Gira el celular para completar la lectura",
-                status = IndividualSensorStatus.PENDING
+                status = IndividualSensorStatus.PENDING,
+                lastEventTimestampMs = null
             ),
             onBackToSensorsList = {},
             onRestartSensors = {},
@@ -762,7 +774,8 @@ private fun GuidedSensorRunnerLightPreview() {
                 latestReadingText = "12.0 lx",
                 progressFraction = 0.6f,
                 thresholdDescription = "Meta: Δ 20 lx (máx: 12.0)",
-                status = IndividualSensorStatus.PENDING
+                status = IndividualSensorStatus.PENDING,
+                lastEventTimestampMs = null
             ),
             onBackToSensorsList = {},
             onRestartSensors = {},

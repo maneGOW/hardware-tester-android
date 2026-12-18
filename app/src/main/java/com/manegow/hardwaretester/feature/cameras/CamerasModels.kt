@@ -1,8 +1,5 @@
 package com.manegow.hardwaretester.feature.cameras
 
-import android.hardware.camera2.CameraCharacteristics
-import com.manegow.hardwaretester.core.model.TestStatus
-
 enum class CameraSubTestType(
     val title: String,
     val stepHint: String,
@@ -21,7 +18,7 @@ enum class CameraSubTestType(
     AUTOFOCUS(
         title = "Enfoque automático",
         stepHint = "Paso 3 de 4 • Precisión de enfoque",
-        guideInstruction = "Acerca o aleja el equipo frente a un objeto con texto o textura y verifica que el enfoque responda sin quedarse borroso."
+        guideInstruction = "Acerca o aleja el equipo frente a un objeto con texto o textura y verifica que el enfoque responda o mantenga foco fijo nítido."
     ),
     FLASHLIGHT(
         title = "Flash / Linterna",
@@ -48,4 +45,14 @@ data class CameraSubTestItem(
     val type: CameraSubTestType,
     val status: CameraSubTestStatus,
     val detailText: String
+)
+
+data class CameraInspectionReport(
+    val hasAnyCameraFeature: Boolean,
+    val cameras: List<DetectedCameraInfo>,
+    val rearCount: Int,
+    val frontCount: Int,
+    val auxCount: Int,
+    val supportsAutofocus: Boolean,
+    val flashCameraId: String?
 )

@@ -15,10 +15,10 @@ import kotlinx.coroutines.launch
 
 @HiltViewModel
 class DisplayViewModel @Inject constructor(
-    private val sessionRepository: DiagnosticSessionRepository
+    private val sessionRepository: DiagnosticSessionRepository,
+    private val config: DisplayTouchConfig = DisplayTouchConfig()
 ) : ViewModel() {
 
-    private val config = DisplayTouchConfig()
     private val _uiState = MutableStateFlow(DisplayUiState(config = config))
     val uiState: StateFlow<DisplayUiState> = _uiState.asStateFlow()
 
@@ -36,6 +36,7 @@ class DisplayViewModel @Inject constructor(
             val current = state.currentSolidColor
             state.copy(
                 activeRunner = ActiveDisplayRunner.SOLID_COLORS,
+                manualOverrides = state.manualOverrides - DisplaySubTestType.SOLID_COLORS,
                 visitedSolidColors = state.visitedSolidColors + current
             )
         }
@@ -45,8 +46,7 @@ class DisplayViewModel @Inject constructor(
         _uiState.update { state ->
             if (state.isLastSolidColor) {
                 state.copy(
-                    visitedSolidColors = state.visitedSolidColors + state.currentSolidColor,
-                    activeRunner = ActiveDisplayRunner.NONE
+                    visitedSolidColors = state.visitedSolidColors + state.currentSolidColor
                 )
             } else {
                 val nextIndex = state.solidColorIndex + 1
@@ -63,6 +63,7 @@ class DisplayViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 activeRunner = ActiveDisplayRunner.TOUCH_GRID,
+                manualOverrides = it.manualOverrides - DisplaySubTestType.TOUCH_GRID,
                 touchedCellIndices = emptySet()
             )
         }
@@ -80,6 +81,7 @@ class DisplayViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 activeRunner = ActiveDisplayRunner.MULTI_TOUCH,
+                manualOverrides = it.manualOverrides - DisplaySubTestType.MULTI_TOUCH,
                 maxSimultaneousTouches = 0
             )
         }
@@ -97,6 +99,7 @@ class DisplayViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 activeRunner = ActiveDisplayRunner.REFRESH_RATE,
+                manualOverrides = it.manualOverrides - DisplaySubTestType.REFRESH_RATE,
                 measuredHz = 0,
                 refreshSampleCount = 0
             )
@@ -106,8 +109,8 @@ class DisplayViewModel @Inject constructor(
     fun onRefreshSample(hz: Int, samples: Int) {
         _uiState.update {
             it.copy(
-                measuredHz = hz,
-                refreshSampleCount = samples
+                measuredHz = hz.coerceAtLeast(0),
+                refreshSampleCount = samples.coerceAtLeast(0)
             )
         }
     }
@@ -116,14 +119,15 @@ class DisplayViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 activeRunner = ActiveDisplayRunner.SWEEP_GRADIENT,
+                manualOverrides = it.manualOverrides - DisplaySubTestType.SWEEP_GRADIENT,
                 sweepCompleted = false
             )
         }
     }
 
     fun onSweepCompleted() {
-        _uiState.update {
-            it.copy(sweepCompleted = true)
+        _uiState.update { state ->
+            if (state.sweepCompleted) state else state.copy(sweepCompleted = true)
         }
     }
 
@@ -131,7 +135,16 @@ class DisplayViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 activeRunner = ActiveDisplayRunner.CHECKERBOARD,
-                checkerboardInspected = true
+                manualOverrides = it.manualOverrides - DisplaySubTestType.CHECKERBOARD
+            )
+        }
+    }
+
+    fun completeCheckerboardInspection() {
+        _uiState.update {
+            it.copy(
+                checkerboardInspected = true,
+                activeRunner = ActiveDisplayRunner.NONE
             )
         }
     }
@@ -170,9 +183,12 @@ class DisplayViewModel @Inject constructor(
         val current = _uiState.value
         val totalSubTests = DisplaySubTestType.entries.size
         val summary = when (status) {
-            TestStatus.PASSED -> "Pantalla y táctil aprobados (${current.passedCount}/$totalSubTests subpruebas)"
-            TestStatus.FAILED -> "Falla detectada en pantalla o táctil"
-            TestStatus.UNTESTED -> "Prueba de pantalla y táctil pendiente"
+            TestStatus.PASSED ->
+                "Pantalla y táctil aprobados (${current.passedCount}/$totalSubTests subpruebas, fallas: ${current.failedCount})"
+            TestStatus.FAILED ->
+                "Falla detectada en pantalla o táctil (fallas: ${current.failedCount}/${totalSubTests})"
+            TestStatus.UNTESTED ->
+                "Prueba de pantalla y táctil pendiente"
         }
         val details = mapOf(
             "colores" to "${current.visitedSolidColors.size}/${SolidColorStep.entries.size}",
