@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -36,7 +37,11 @@ class DisplayViewModelTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         repository = DiagnosticSessionRepository()
-        viewModel = DisplayViewModel(repository, testConfig)
+        viewModel = DisplayViewModel(
+            sessionRepository = repository,
+            stringProvider = FakeStringProvider(),
+            config = testConfig
+        )
     }
 
     @After
@@ -155,8 +160,13 @@ class DisplayViewModelTest {
         advanceUntilIdle()
 
         val saved = repository.results.first()[HardwareModule.DISPLAY]
+        val hzDetail = saved?.details?.get("hz")
         assertEquals(TestStatus.PASSED, saved?.status)
-        assertEquals("90 Hz", saved?.details?.get("hz"))
+        assertNotNull(hzDetail)
+        assertTrue(
+            "Se esperaba que hz incluyera 90, pero fue: $hzDetail",
+            hzDetail!!.contains("90")
+        )
         assertEquals(TestStatus.PASSED, viewModel.uiState.value.lastRecordedStatus)
     }
 }

@@ -9,6 +9,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -26,6 +27,15 @@ class ConnectivityUiStateTest {
         assertEquals(4, state.resolvedItems.size)
         assertEquals(3, state.passedCount)
         assertEquals(1, state.failedCount)
+        assertEquals(
+            listOf(
+                ConnectivitySubTestStatus.PASSED,
+                ConnectivitySubTestStatus.PASSED,
+                ConnectivitySubTestStatus.FAILED,
+                ConnectivitySubTestStatus.PASSED
+            ),
+            state.resolvedItems.map { it.status }
+        )
     }
 
     @Test
@@ -49,6 +59,8 @@ class ConnectivityUiStateTest {
         assertEquals("PASSED", saved?.details?.get("wifi"))
 
         repo.resetSession()
-        assertEquals(TestStatus.UNTESTED, repo.results.first()[HardwareModule.CONNECTIVITY]?.status)
+        val resetResult = repo.results.first()[HardwareModule.CONNECTIVITY]
+        assertEquals(TestStatus.UNTESTED, resetResult?.status)
+        assertNull(resetResult?.details?.get("wifi"))
     }
 }

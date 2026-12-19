@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.data.DiagnosticSessionRepository
+import com.manegow.hardwaretester.core.dispatchers.AppDispatchers
 import com.manegow.hardwaretester.core.model.DiagnosticFailureCode
 import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.model.TestStatus
@@ -12,6 +13,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.concurrent.TimeoutException
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +29,8 @@ import kotlin.time.Duration.Companion.milliseconds
 class ConnectivityViewModel @Inject constructor(
     private val hardwareController: ConnectivityHardwareController,
     private val sessionRepository: DiagnosticSessionRepository,
-    private val stringProvider: StringProvider
+    private val stringProvider: StringProvider,
+    private val dispatchers: AppDispatchers
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ConnectivityUiState())
@@ -103,7 +106,7 @@ class ConnectivityViewModel @Inject constructor(
         scanJob = viewModelScope.launch {
             try {
                 val result = withTimeoutOrNull(2_500.milliseconds) {
-                    withContext(Dispatchers.IO) {
+                    withContext(dispatchers.io) {
                         when (type) {
                             ConnectivitySubTestType.WIFI -> hardwareController.checkWifi()
                             ConnectivitySubTestType.BLUETOOTH -> hardwareController.checkBluetooth()

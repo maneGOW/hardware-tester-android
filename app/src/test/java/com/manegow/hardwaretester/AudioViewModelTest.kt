@@ -1,6 +1,8 @@
 package com.manegow.hardwaretester
 
 import com.manegow.hardwaretester.core.data.DiagnosticSessionRepository
+import com.manegow.hardwaretester.core.model.DiagnosticFailureCode
+import com.manegow.hardwaretester.core.model.DiagnosticOutcome
 import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.feature.audio.ActiveAudioRunner
@@ -55,10 +57,10 @@ private class FakeAudioHardwareController : AudioHardwareController {
         succeeded = true,
         note = "Completado automáticamente: señal enviada y ruta activa."
     )
-    var startRecordingResult: Result<Unit> = Result.success(Unit)
+    var startRecordingOutcome: DiagnosticOutcome<Unit> = DiagnosticOutcome(value = Unit)
     var amplitudeQueue: ArrayDeque<Int> = ArrayDeque()
     var defaultAmplitude: Int = 0
-    var playSampleResult: Result<Unit> = Result.success(Unit)
+    var playSampleResult: DiagnosticOutcome<Unit> = DiagnosticOutcome(value = Unit)
 
     private var onPlaybackComplete: (() -> Unit)? = null
 
@@ -86,13 +88,13 @@ private class FakeAudioHardwareController : AudioHardwareController {
         return nextToneResult
     }
 
-    override fun startRecording(): Result<Unit> {
-        if (startRecordingResult.isFailure) {
+    override fun startRecording(): DiagnosticOutcome<Unit> {
+        if (!startRecordingOutcome.isSuccess) {
             hasSample = false
-            return startRecordingResult
+            return startRecordingOutcome
         }
         hasSample = true
-        return Result.success(Unit)
+        return DiagnosticOutcome(value = Unit)
     }
 
     override suspend fun sampleRecordingAmplitude(): Int {
@@ -106,15 +108,18 @@ private class FakeAudioHardwareController : AudioHardwareController {
         }
     }
 
-    override fun playSample(onCompletion: () -> Unit): Result<Unit> {
+    override fun playSample(onCompletion: () -> Unit): DiagnosticOutcome<Unit> {
         if (!hasSample) {
-            return Result.failure(IllegalStateException("No hay muestra grabada"))
+            return DiagnosticOutcome(
+                code = DiagnosticFailureCode.IO_ERROR,
+                detail = "No hay muestra grabada"
+            )
         }
-        if (playSampleResult.isFailure) {
+        if (!playSampleResult.isSuccess) {
             return playSampleResult
         }
         onPlaybackComplete = onCompletion
-        return Result.success(Unit)
+        return DiagnosticOutcome(value = Unit)
     }
 
     fun completeSamplePlayback() {
@@ -141,17 +146,22 @@ class AudioViewModelTest {
         minMicPeakDb = -30
     )
 
+    private fun createViewModel(
+        fakeAudio: FakeAudioHardwareController,
+        repository: DiagnosticSessionRepository
+    ): AudioViewModel = AudioViewModel(
+        hardwareController = fakeAudio,
+        sessionRepository = repository,
+        config = testConfig,
+        stringProvider = FakeStringProvider()
+    )
+
     @Test
     fun `runAutoOutputTest updates speaker status to PASSED after duration`() =
         runTest(mainDispatcherRule.dispatcher) {
-            val fakeAudio = FakeAudioHardwareController().apply {
-                nextToneResult = ToneGenerationResult(
-                    succeeded = true,
-                    note = "Completado automáticamente: señal enviada y ruta activa."
-                )
-            }
+            val fakeAudio = FakeAudioHardwareController()
             val repository = DiagnosticSessionRepository()
-            val viewModel = AudioViewModel(fakeAudio, repository, testConfig)
+            val viewModel = createViewModel(fakeAudio, repository)
 
             viewModel.openSubTest(AudioSubTestType.SPEAKER)
             assertEquals(ActiveAudioRunner.SPEAKER, viewModel.uiState.value.activeRunner)
@@ -172,11 +182,10 @@ class AudioViewModelTest {
     fun `startMicrophoneRecording detects static when dynamic range is flat`() =
         runTest(mainDispatcherRule.dispatcher) {
             val fakeAudio = FakeAudioHardwareController().apply {
-                // Amplitud alta pero casi constante -> rango dinámico bajo -> posible estática
                 amplitudeQueue = ArrayDeque(listOf(10_000, 9_800, 10_100, 9_900))
             }
             val repository = DiagnosticSessionRepository()
-            val viewModel = AudioViewModel(fakeAudio, repository, testConfig)
+            val viewModel = createViewModel(fakeAudio, repository)
 
             viewModel.openSubTest(AudioSubTestType.MICROPHONE)
             viewModel.startMicrophoneRecording()
@@ -200,7 +209,7 @@ class AudioViewModelTest {
                 amplitudeQueue = ArrayDeque(listOf(200, 12_000, 600, 8_500))
             }
             val repository = DiagnosticSessionRepository()
-            val viewModel = AudioViewModel(fakeAudio, repository, testConfig)
+            val viewModel = createViewModel(fakeAudio, repository)
 
             viewModel.openSubTest(AudioSubTestType.MICROPHONE)
             viewModel.startMicrophoneRecording()
@@ -215,13 +224,35 @@ class AudioViewModelTest {
         }
 
     @Test
+    fun `startMicrophoneRecording marks FAILED when controller returns error`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val fakeAudio = FakeAudioHardwareController().apply {
+                startRecordingOutcome = DiagnosticOutcome(
+                    code = DiagnosticFailureCode.PERMISSION_DENIED,
+                    detail = "Permission denied"
+                )
+            }
+            val repository = DiagnosticSessionRepository()
+            val viewModel = createViewModel(fakeAudio, repository)
+
+            viewModel.openSubTest(AudioSubTestType.MICROPHONE)
+            viewModel.startMicrophoneRecording()
+            runCurrent()
+
+            val state = viewModel.uiState.value
+            assertEquals(MicCapturePhase.IDLE, state.micPhase)
+            assertEquals(AudioSubTestStatus.FAILED, state.micResult)
+            assertTrue(state.statusMessage != null)
+        }
+
+    @Test
     fun `playRecordedSample transitions through PLAYING to READY_TO_PLAY and marks listened`() =
         runTest(mainDispatcherRule.dispatcher) {
             val fakeAudio = FakeAudioHardwareController().apply {
                 hasSample = true
             }
             val repository = DiagnosticSessionRepository()
-            val viewModel = AudioViewModel(fakeAudio, repository, testConfig)
+            val viewModel = createViewModel(fakeAudio, repository)
 
             viewModel.openSubTest(AudioSubTestType.MICROPHONE)
             assertEquals(MicCapturePhase.READY_TO_PLAY, viewModel.uiState.value.micPhase)
@@ -235,13 +266,11 @@ class AudioViewModelTest {
         }
 
     @Test
-    fun `markModuleResult persists summary and subtest statuses in DiagnosticSessionRepository`() =
+    fun `markModuleResult persists subtest statuses in DiagnosticSessionRepository`() =
         runTest(mainDispatcherRule.dispatcher) {
-            val fakeAudio = FakeAudioHardwareController().apply {
-                nextToneResult = ToneGenerationResult(succeeded = true, note = "OK")
-            }
+            val fakeAudio = FakeAudioHardwareController()
             val repository = DiagnosticSessionRepository()
-            val viewModel = AudioViewModel(fakeAudio, repository, testConfig)
+            val viewModel = createViewModel(fakeAudio, repository)
 
             viewModel.runAutoOutputTest(forEarpiece = false)
             advanceTimeBy((testConfig.autoToneDurationMs + 1L).milliseconds)
@@ -253,7 +282,7 @@ class AudioViewModelTest {
 
             val saved = repository.results.value[HardwareModule.AUDIO]
             assertEquals(TestStatus.FAILED, saved?.status)
-            assertEquals("Falla detectada en audio o micrófono", saved?.summary)
+            assertTrue(saved?.summary?.isNotBlank() == true)
             assertEquals("PASSED", saved?.details?.get("altavoz"))
             assertEquals("FAILED", saved?.details?.get("auricular"))
             assertEquals("PENDING", saved?.details?.get("microfono"))
@@ -266,7 +295,7 @@ class AudioViewModelTest {
                 hasSample = true
             }
             val repository = DiagnosticSessionRepository()
-            val viewModel = AudioViewModel(fakeAudio, repository, testConfig)
+            val viewModel = createViewModel(fakeAudio, repository)
 
             viewModel.overrideMicrophoneStatus(AudioSubTestStatus.PASSED)
             viewModel.resetAllTests()

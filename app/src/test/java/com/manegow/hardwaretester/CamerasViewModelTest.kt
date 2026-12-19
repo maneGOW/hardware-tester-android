@@ -2,6 +2,8 @@ package com.manegow.hardwaretester
 
 import android.hardware.camera2.CameraCharacteristics
 import com.manegow.hardwaretester.core.data.DiagnosticSessionRepository
+import com.manegow.hardwaretester.core.model.DiagnosticFailureCode
+import com.manegow.hardwaretester.core.model.DiagnosticOutcome
 import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.feature.cameras.CameraHardwareController
@@ -20,6 +22,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -50,7 +53,8 @@ private class FakeCameraHardwareController : CameraHardwareController {
         flashCameraId = "0"
     )
 
-    var flashlightResult: Result<String> = Result.success("0")
+    var inspectionOutcome: DiagnosticOutcome<CameraInspectionReport>? = null
+    var flashlightOutcome: DiagnosticOutcome<String> = DiagnosticOutcome(value = "0")
     val torchStatesHistory = mutableListOf<Boolean>()
     var silentTurnOffCount: Int = 0
 
@@ -58,11 +62,28 @@ private class FakeCameraHardwareController : CameraHardwareController {
 
     override fun setFlashlightEnabled(enabled: Boolean): Result<String> {
         torchStatesHistory.add(enabled)
-        return flashlightResult
+        return if (flashlightOutcome.isSuccess && flashlightOutcome.value != null) {
+            Result.success(flashlightOutcome.value!!)
+        } else {
+            Result.failure(IllegalStateException(flashlightOutcome.detail ?: "Sin linterna"))
+        }
     }
 
     override fun turnOffFlashlightSilently() {
         silentTurnOffCount++
+    }
+
+    override suspend fun inspectCamerasWithTimeout(
+        timeoutMs: Long
+    ): DiagnosticOutcome<CameraInspectionReport> =
+        inspectionOutcome ?: DiagnosticOutcome(value = report)
+
+    override suspend fun setFlashlightEnabledOutcome(
+        enabled: Boolean,
+        timeoutMs: Long
+    ): DiagnosticOutcome<String> {
+        torchStatesHistory.add(enabled)
+        return flashlightOutcome
     }
 }
 
@@ -72,6 +93,7 @@ class CamerasViewModelTest {
     private val dispatcher = StandardTestDispatcher()
     private lateinit var fakeCameraController: FakeCameraHardwareController
     private lateinit var repository: DiagnosticSessionRepository
+    private lateinit var stringProvider: FakeStringProvider
     private lateinit var viewModel: CamerasViewModel
 
     @Before
@@ -79,7 +101,8 @@ class CamerasViewModelTest {
         Dispatchers.setMain(dispatcher)
         fakeCameraController = FakeCameraHardwareController()
         repository = DiagnosticSessionRepository()
-        viewModel = CamerasViewModel(fakeCameraController, repository)
+        stringProvider = FakeStringProvider()
+        viewModel = CamerasViewModel(fakeCameraController, repository, stringProvider)
     }
 
     @After
@@ -88,44 +111,64 @@ class CamerasViewModelTest {
     }
 
     @Test
-    fun `startGuidedTestForStep en camara trasera activa vista previa y reporta disponibilidad`() {
-        viewModel.startGuidedTestForStep(CameraSubTestType.REAR_CAMERA)
+    fun `startGuidedTestForStep en camara trasera activa vista previa y reporta disponibilidad`() =
+        runTest(dispatcher) {
+            viewModel.startGuidedTestForStep(CameraSubTestType.REAR_CAMERA)
+            advanceUntilIdle()
 
-        val state = viewModel.uiState.value
-        assertEquals(CameraSubTestType.REAR_CAMERA, state.selectedStep)
-        assertEquals(CameraCharacteristics.LENS_FACING_BACK, state.activeLensFacing)
-        assertTrue(state.isPreviewActive)
-        assertTrue(state.rearCameraDetail.contains("1 cámara(s) trasera(s)"))
-    }
-
-    @Test
-    fun `startGuidedTestForStep en enfoque distingue enfoque automatico de foco fijo`() {
-        viewModel.startGuidedTestForStep(CameraSubTestType.AUTOFOCUS)
-        assertTrue(viewModel.uiState.value.autofocusDetail.contains("Enfoque automático soportado"))
-
-        fakeCameraController.report = fakeCameraController.report.copy(supportsAutofocus = false)
-        viewModel.startGuidedTestForStep(CameraSubTestType.AUTOFOCUS)
-        assertTrue(viewModel.uiState.value.autofocusDetail.contains("Foco fijo"))
-    }
+            val state = viewModel.uiState.value
+            assertEquals(CameraSubTestType.REAR_CAMERA, state.selectedStep)
+            assertEquals(CameraCharacteristics.LENS_FACING_BACK, state.activeLensFacing)
+            assertTrue(state.isPreviewActive)
+            assertNotNull(state.rearCameraDetail)
+        }
 
     @Test
-    fun `toggleFlashlight enciende y apaga linterna y maneja error si falla`() {
-        viewModel.selectStep(CameraSubTestType.FLASHLIGHT)
-        viewModel.toggleFlashlight()
+    fun `startGuidedTestForStep en enfoque actualiza detalle al cambiar soporte`() =
+        runTest(dispatcher) {
+            viewModel.startGuidedTestForStep(CameraSubTestType.AUTOFOCUS)
+            advanceUntilIdle()
+            val withAf = viewModel.uiState.value.autofocusDetail
+            assertNotNull(withAf)
 
-        assertTrue(viewModel.uiState.value.isTorchOn)
-        assertEquals(CameraSubTestStatus.PASSED, viewModel.uiState.value.flashlightStatus)
-        assertEquals(listOf(true), fakeCameraController.torchStatesHistory)
+            fakeCameraController.report = fakeCameraController.report.copy(supportsAutofocus = false)
+            viewModel.startGuidedTestForStep(CameraSubTestType.AUTOFOCUS)
+            advanceUntilIdle()
+            val fixedFocus = viewModel.uiState.value.autofocusDetail
+            assertNotNull(fixedFocus)
+            assertTrue(withAf != fixedFocus)
+        }
 
-        viewModel.toggleFlashlight()
-        assertFalse(viewModel.uiState.value.isTorchOn)
-        assertEquals(listOf(true, false), fakeCameraController.torchStatesHistory)
 
-        fakeCameraController.flashlightResult = Result.failure(IllegalStateException("Sin linterna"))
-        viewModel.toggleFlashlight()
-        assertFalse(viewModel.uiState.value.isTorchOn)
-        assertEquals(CameraSubTestStatus.FAILED, viewModel.uiState.value.flashlightStatus)
-    }
+    @Test
+    fun `toggleFlashlight enciende y apaga linterna y registra HARDWARE_BUSY si falla`() =
+        runTest(dispatcher) {
+            viewModel.selectStep(CameraSubTestType.FLASHLIGHT)
+            viewModel.toggleFlashlight()
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.isTorchOn)
+            assertEquals(CameraSubTestStatus.PASSED, viewModel.uiState.value.flashlightStatus)
+            assertEquals(listOf(true), fakeCameraController.torchStatesHistory)
+
+            fakeCameraController.flashlightOutcome = DiagnosticOutcome(
+                code = DiagnosticFailureCode.HARDWARE_BUSY,
+                detail = "Camera HAL in use"
+            )
+            viewModel.toggleFlashlight()
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.isTorchOn)
+            assertEquals(CameraSubTestStatus.FAILED, viewModel.uiState.value.flashlightStatus)
+            assertNotNull(viewModel.uiState.value.statusMessage)
+
+            viewModel.markModuleResult(TestStatus.FAILED)
+            advanceUntilIdle()
+
+            val saved = repository.results.value[HardwareModule.CAMERAS]
+            assertEquals(TestStatus.FAILED, saved?.status)
+            assertEquals(DiagnosticFailureCode.HARDWARE_BUSY.name, saved?.details?.get("failure_code"))
+        }
 
     @Test
     fun `onPermissionDenied muestra mensaje sin marcar falla de hardware`() {
@@ -133,21 +176,20 @@ class CamerasViewModelTest {
 
         val state = viewModel.uiState.value
         assertFalse(state.isPreviewActive)
-        assertEquals("Permiso de cámara denegado", state.statusMessage)
+        assertTrue(state.statusMessage?.contains("Permiso de cámara denegado") == true)
         assertEquals(CameraSubTestStatus.PENDING, state.rearCameraStatus)
         assertEquals(CameraSubTestStatus.PENDING, state.frontCameraStatus)
     }
 
     @Test
-    fun `overrideSubTestStatus y resetAllTests actualizan y limpian el estado`() {
-        viewModel.overrideSubTestStatus(
-            CameraSubTestType.REAR_CAMERA,
-            CameraSubTestStatus.PASSED
-        )
+    fun `overrideSubTestStatus y resetAllTests actualizan y limpian el estado`() = runTest(dispatcher) {
+        viewModel.overrideSubTestStatus(CameraSubTestType.REAR_CAMERA, CameraSubTestStatus.PASSED)
         assertEquals(CameraSubTestStatus.PASSED, viewModel.uiState.value.rearCameraStatus)
         assertEquals(1, viewModel.uiState.value.passedCount)
 
         viewModel.resetAllTests()
+        advanceUntilIdle()
+
         assertEquals(1, fakeCameraController.silentTurnOffCount)
         assertEquals(CameraSubTestStatus.PENDING, viewModel.uiState.value.rearCameraStatus)
         assertEquals(0, viewModel.uiState.value.passedCount)
