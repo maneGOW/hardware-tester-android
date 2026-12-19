@@ -2,6 +2,7 @@ package com.manegow.hardwaretester.feature.audio
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -27,10 +28,8 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Hearing
 import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Speaker
-import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -50,25 +49,27 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.manegow.hardwaretester.R
+import com.manegow.hardwaretester.core.model.DiagnosticFailureCode
 import com.manegow.hardwaretester.core.model.TestStatus
-import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
-import java.util.Locale
-import androidx.compose.ui.platform.LocalLocale
 
 @Composable
 fun AudioTestScreen(
@@ -77,12 +78,33 @@ fun AudioTestScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var lastToastKey by remember { mutableStateOf<String?>(null) }
+
+    fun showToastOnce(code: DiagnosticFailureCode, message: String) {
+        val cleanMessage = message.trim()
+        if (cleanMessage.isEmpty()) return
+        val key = "${code.name}:$cleanMessage"
+        if (key != lastToastKey) {
+            lastToastKey = key
+            Toast.makeText(context, cleanMessage, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(state.statusMessage, state.lastFailureCode) {
+        val message = state.statusMessage ?: return@LaunchedEffect
+        showToastOnce(state.lastFailureCode, message)
+    }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
             viewModel.startMicrophoneRecording()
+        } else {
+            showToastOnce(
+                code = DiagnosticFailureCode.PERMISSION_DENIED,
+                message = context.getString(R.string.audio_mic_start_failed)
+            )
         }
     }
 
@@ -101,8 +123,14 @@ fun AudioTestScreen(
     AudioTestContent(
         state = state,
         onNavigateBack = onNavigateBack,
-        onResetAllTests = viewModel::resetAllTests,
-        onOpenSubTest = viewModel::openSubTest,
+        onResetAllTests = {
+            lastToastKey = null
+            viewModel.resetAllTests()
+        },
+        onOpenSubTest = { type ->
+            lastToastKey = null
+            viewModel.openSubTest(type)
+        },
         onCloseRunner = viewModel::closeRunner,
         onRunAutoOutputTest = viewModel::runAutoOutputTest,
         onOverrideOutputStatus = viewModel::overrideOutputStatus,
@@ -195,7 +223,6 @@ fun AudioTestContent(
         ActiveAudioRunner.NONE -> Unit
     }
 
-    val context = LocalContext.current
     val totalItems = state.resolvedItems.size.coerceAtLeast(1)
     val reviewedCount = state.resolvedItems.count { it.status != AudioSubTestStatus.PENDING }
     val pendingCount = (state.resolvedItems.size - reviewedCount).coerceAtLeast(0)
@@ -696,7 +723,6 @@ private fun OutputAutoRunnerContent(
 
                 Button(
                     onClick = onRunAutoTest,
-                    enabled = !isPlaying,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 ) {
@@ -706,13 +732,7 @@ private fun OutputAutoRunnerContent(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        if (isPlaying) {
-                            stringResource(R.string.audio_evaluating_output)
-                        } else {
-                            stringResource(R.string.audio_start_auto_test)
-                        }
-                    )
+                    Text(stringResource(R.string.audio_run_auto_test))
                 }
             }
 
@@ -756,22 +776,18 @@ private fun MicrophoneAutoRunnerContent(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val phaseLabel = when (phase) {
-        MicCapturePhase.IDLE -> stringResource(R.string.audio_mic_idle)
-        MicCapturePhase.RECORDING -> stringResource(R.string.audio_mic_recording)
-        MicCapturePhase.READY_TO_PLAY -> when {
-            possibleStaticDetected -> stringResource(R.string.audio_mic_static_warning)
-            result == AudioSubTestStatus.PASSED -> stringResource(R.string.audio_mic_ready_ok)
-            result == AudioSubTestStatus.FAILED -> stringResource(
-                R.string.audio_mic_ready_low,
-                minPeakDb
-            )
-            else -> stringResource(R.string.audio_mic_ready_play)
-        }
-        MicCapturePhase.PLAYING -> stringResource(R.string.audio_mic_playing)
+    val resultLabel = when (result) {
+        AudioSubTestStatus.PASSED -> stringResource(R.string.status_ok)
+        AudioSubTestStatus.FAILED -> stringResource(R.string.status_fail)
+        AudioSubTestStatus.PENDING -> stringResource(R.string.status_pending)
     }
 
-    val canApprove = !possibleStaticDetected || hasListenedToSample
+    val phaseText = when (phase) {
+        MicCapturePhase.IDLE -> stringResource(R.string.audio_mic_idle)
+        MicCapturePhase.RECORDING -> stringResource(R.string.audio_mic_recording)
+        MicCapturePhase.READY_TO_PLAY -> stringResource(R.string.audio_mic_ready_to_play)
+        MicCapturePhase.PLAYING -> stringResource(R.string.audio_mic_playing)
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -784,7 +800,7 @@ private fun MicrophoneAutoRunnerContent(
                 ),
                 title = {
                     Text(
-                        stringResource(AudioSubTestType.MICROPHONE.titleRes),
+                        text = stringResource(AudioSubTestType.MICROPHONE.titleRes),
                         fontWeight = FontWeight.SemiBold
                     )
                 },
@@ -814,47 +830,20 @@ private fun MicrophoneAutoRunnerContent(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     )
                 ) {
-                    Text(
-                        text = stringResource(AudioSubTestType.MICROPHONE.instructionRes),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp)
-                    )
-                }
-
-                if (possibleStaticDetected) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        )
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.WarningAmber,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = stringResource(R.string.audio_mic_static_warning),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                                Text(
-                                    text = stringResource(R.string.audio_mic_static_body),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                            }
-                        }
+                        Text(
+                            text = stringResource(R.string.audio_instruction_label),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = stringResource(AudioSubTestType.MICROPHONE.instructionRes),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
 
@@ -867,74 +856,79 @@ private fun MicrophoneAutoRunnerContent(
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = phaseLabel,
+                            text = phaseText,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
-                        peakDb?.let { db ->
+                        Text(
+                            text = stringResource(R.string.audio_runner_status, resultLabel),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        if (peakDb != null) {
                             Text(
-                                text = stringResource(
-                                    R.string.audio_mic_peak_db,
-                                    db,
-                                    minPeakDb
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = stringResource(R.string.audio_detail_mic_ok, peakDb) +
+                                        " (min: $minPeakDb dB)",
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        statusMessage?.let { msg ->
+                        if (possibleStaticDetected) {
                             Text(
-                                text = msg,
-                                style = MaterialTheme.typography.bodyMedium,
+                                text = stringResource(R.string.audio_mic_static_warning),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        if (!statusMessage.isNullOrBlank()) {
+                            Text(
+                                text = statusMessage,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error
                             )
                         }
                     }
                 }
 
-                Button(
-                    onClick = onRecordClick,
-                    enabled = phase != MicCapturePhase.RECORDING,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Mic,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        if (phase == MicCapturePhase.RECORDING) {
-                            stringResource(R.string.audio_mic_recording_btn)
-                        } else {
-                            stringResource(R.string.audio_mic_record_btn)
-                        }
-                    )
+                if (phase == MicCapturePhase.RECORDING) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
 
-                OutlinedButton(
-                    onClick = onPlayClick,
-                    enabled = phase == MicCapturePhase.READY_TO_PLAY || phase == MicCapturePhase.PLAYING,
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        if (phase == MicCapturePhase.PLAYING) {
-                            stringResource(R.string.audio_mic_playing_btn)
-                        } else {
-                            stringResource(R.string.audio_mic_play_btn)
-                        }
-                    )
+                    Button(
+                        onClick = onRecordClick,
+                        enabled = phase != MicCapturePhase.RECORDING,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Mic,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.audio_record_sample))
+                    }
+                    OutlinedButton(
+                        onClick = onPlayClick,
+                        enabled = phase == MicCapturePhase.READY_TO_PLAY || hasListenedToSample,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.audio_play_sample))
+                    }
                 }
             }
 
@@ -951,7 +945,6 @@ private fun MicrophoneAutoRunnerContent(
                 }
                 Button(
                     onClick = onMarkPassed,
-                    enabled = canApprove,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp)
                 ) {
@@ -959,68 +952,5 @@ private fun MicrophoneAutoRunnerContent(
                 }
             }
         }
-    }
-}
-
-@Preview(showBackground = true, name = "Audio - Selector inicial")
-@Composable
-private fun AudioSelectorInitialPreview() {
-    HardwareTesterTheme {
-        AudioTestContent(
-            state = AudioUiState(),
-            onNavigateBack = {},
-            onResetAllTests = {},
-            onOpenSubTest = {},
-            onCloseRunner = {},
-            onRunAutoOutputTest = {},
-            onOverrideOutputStatus = { _, _ -> },
-            onStartMicRecording = {},
-            onPlayRecordedSample = {},
-            onOverrideMicStatus = {},
-            onMarkModuleFailed = {},
-            onMarkModulePassed = {}
-        )
-    }
-}
-
-@Preview(showBackground = true, name = "Audio - Runner salida (Altavoz)")
-@Composable
-private fun OutputAutoRunnerPreview() {
-    HardwareTesterTheme {
-        OutputAutoRunnerContent(
-            title = stringResource(AudioSubTestType.SPEAKER.titleRes),
-            instruction = stringResource(AudioSubTestType.SPEAKER.instructionRes),
-            icon = Icons.Outlined.Speaker,
-            frequencyHz = 1000,
-            durationSec = 2.0,
-            isPlaying = false,
-            result = AudioSubTestStatus.PASSED,
-            diagnosticNote = "Tono limpio detectado en salida principal",
-            onRunAutoTest = {},
-            onMarkFailed = {},
-            onMarkPassed = {},
-            onClose = {}
-        )
-    }
-}
-
-@Preview(showBackground = true, name = "Audio - Runner micrófono con estática")
-@Composable
-private fun MicrophoneAutoRunnerStaticPreview() {
-    HardwareTesterTheme {
-        MicrophoneAutoRunnerContent(
-            phase = MicCapturePhase.READY_TO_PLAY,
-            result = AudioSubTestStatus.PENDING,
-            peakDb = -14,
-            minPeakDb = -35,
-            possibleStaticDetected = true,
-            hasListenedToSample = false,
-            statusMessage = null,
-            onRecordClick = {},
-            onPlayClick = {},
-            onMarkFailed = {},
-            onMarkPassed = {},
-            onClose = {}
-        )
     }
 }

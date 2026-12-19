@@ -2,6 +2,7 @@ package com.manegow.hardwaretester.feature.audio
 
 import androidx.annotation.StringRes
 import com.manegow.hardwaretester.R
+import com.manegow.hardwaretester.core.model.DiagnosticFailureCode
 import com.manegow.hardwaretester.core.model.TestStatus
 
 enum class ActiveAudioRunner {
@@ -39,7 +40,9 @@ data class AudioUiState(
     val possibleStaticDetected: Boolean = false,
     val hasListenedToSample: Boolean = false,
     val statusMessage: String? = null,
-    val lastRecordedStatus: TestStatus = TestStatus.UNTESTED
+    val lastRecordedStatus: TestStatus = TestStatus.UNTESTED,
+    val lastFailureCode: DiagnosticFailureCode = DiagnosticFailureCode.NONE,
+    val lastFailureDetail: String? = null
 ) {
     val resolvedDetails: Map<AudioSubTestType, AudioDetailText>
         get() = buildMap {

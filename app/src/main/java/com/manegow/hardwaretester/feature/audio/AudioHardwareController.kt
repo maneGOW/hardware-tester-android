@@ -8,11 +8,17 @@ import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
 import com.manegow.hardwaretester.R
+import com.manegow.hardwaretester.core.model.DiagnosticFailureCode
+import com.manegow.hardwaretester.core.model.DiagnosticOutcome
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.io.IOException
 import javax.inject.Inject
 import kotlin.math.PI
 import kotlin.math.sin
@@ -20,7 +26,8 @@ import kotlin.time.Duration.Companion.milliseconds
 
 data class ToneGenerationResult(
     val succeeded: Boolean,
-    val note: String
+    val note: String,
+    val failureCode: DiagnosticFailureCode = DiagnosticFailureCode.NONE
 )
 
 interface AudioHardwareController {
@@ -32,10 +39,10 @@ interface AudioHardwareController {
         durationMs: Long,
         shouldContinue: () -> Boolean
     ): ToneGenerationResult
-    fun startRecording(): Result<Unit>
+    fun startRecording(): DiagnosticOutcome<Unit>
     suspend fun sampleRecordingAmplitude(): Int
     fun stopRecording(discardSample: Boolean)
-    fun playSample(onCompletion: () -> Unit): Result<Unit>
+    fun playSample(onCompletion: () -> Unit): DiagnosticOutcome<Unit>
     fun stopAll()
 }
 
@@ -85,12 +92,14 @@ class AndroidAudioHardwareController @Inject constructor(
         if (minBuffer <= 0) {
             return ToneGenerationResult(
                 succeeded = false,
-                note = context.getString(R.string.common_audio_buffer_unavailable)
+                note = context.getString(R.string.common_audio_buffer_unavailable),
+                failureCode = DiagnosticFailureCode.HARDWARE_UNSUPPORTED
             )
         }
 
         var writeFailed = false
         var wroteAnyFrames = false
+        var timedOut = false
 
         return try {
             val track = AudioTrack.Builder()
@@ -115,81 +124,113 @@ class AndroidAudioHardwareController @Inject constructor(
                 track.release()
                 return ToneGenerationResult(
                     succeeded = false,
-                    note = context.getString(R.string.audio_track_init_failed)
+                    note = context.getString(R.string.audio_track_init_failed),
+                    failureCode = DiagnosticFailureCode.HARDWARE_BUSY
                 )
             }
 
             audioTrack = track
             track.play()
 
-            val chunkMs = 50L
-            val samplesPerChunk = (sampleRate * chunkMs / 1_000L).toInt().coerceAtLeast(1)
-            val samples = ShortArray(samplesPerChunk)
-            var phase = 0.0
-            val step = (2.0 * PI * frequencyHz) / sampleRate
-            var elapsedMs = 0L
+            val safetyBudgetMs = (durationMs + 2_500L).coerceAtLeast(3_000L)
+            val completedWithinBudget = withTimeoutOrNull(safetyBudgetMs.milliseconds) {
+                val chunkMs = 50L
+                val samplesPerChunk = (sampleRate * chunkMs / 1_000L).toInt().coerceAtLeast(1)
+                val samples = ShortArray(samplesPerChunk)
+                var phase = 0.0
+                val step = (2.0 * PI * frequencyHz) / sampleRate
+                var elapsedMs = 0L
 
-            while (elapsedMs < durationMs && shouldContinue()) {
-                val pcmChunk = withContext(Dispatchers.Default) {
-                    for (i in samples.indices) {
-                        samples[i] = (sin(phase) * Short.MAX_VALUE * 0.35).toInt().toShort()
-                        phase += step
-                        if (phase >= 2.0 * PI) phase -= 2.0 * PI
+                while (elapsedMs < durationMs && shouldContinue()) {
+                    val pcmChunk = withContext(Dispatchers.Default) {
+                        for (i in samples.indices) {
+                            samples[i] = (sin(phase) * Short.MAX_VALUE * 0.35).toInt().toShort()
+                            phase += step
+                            if (phase >= 2.0 * PI) phase -= 2.0 * PI
+                        }
+                        samples
                     }
-                    samples
-                }
 
-                var offset = 0
-                while (offset < pcmChunk.size && shouldContinue()) {
-                    val written = track.write(
-                        pcmChunk,
-                        offset,
-                        pcmChunk.size - offset,
-                        AudioTrack.WRITE_NON_BLOCKING
-                    )
-                    if (written > 0) {
-                        wroteAnyFrames = true
-                        offset += written
-                    } else if (written == 0) {
-                        delay(10L.milliseconds)
-                    } else {
-                        writeFailed = true
-                        break
+                    var offset = 0
+                    while (offset < pcmChunk.size && shouldContinue()) {
+                        val written = track.write(
+                            pcmChunk,
+                            offset,
+                            pcmChunk.size - offset,
+                            AudioTrack.WRITE_NON_BLOCKING
+                        )
+                        if (written > 0) {
+                            wroteAnyFrames = true
+                            offset += written
+                        } else if (written == 0) {
+                            delay(10L.milliseconds)
+                        } else {
+                            writeFailed = true
+                            break
+                        }
+                    }
+
+                    if (writeFailed) break
+                    val stepDelay = minOf(chunkMs, durationMs - elapsedMs)
+                    if (stepDelay > 0L) {
+                        delay(stepDelay.milliseconds)
+                        elapsedMs += stepDelay
                     }
                 }
-
-                if (writeFailed) break
-                val stepDelay = minOf(chunkMs, durationMs - elapsedMs)
-                if (stepDelay > 0L) {
-                    delay(stepDelay.milliseconds)
-                    elapsedMs += stepDelay
-                }
-            }
-
-            val hasRoutedDevice = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                track.routedDevice != null
-            } else {
                 true
             }
 
-            val succeeded = !writeFailed && wroteAnyFrames && hasRoutedDevice
-            val note = if (succeeded) {
-                context.getString(R.string.audio_tone_success)
-            } else {
-                context.getString(R.string.audio_tone_failed)
+            if (completedWithinBudget == null) {
+                timedOut = true
             }
-            ToneGenerationResult(succeeded = succeeded, note = note)
-        } catch (_: Exception) {
+
+            val hasRoutedDevice =
+                track.routedDevice != null
+
+            when {
+                timedOut -> ToneGenerationResult(
+                    succeeded = false,
+                    note = context.getString(R.string.audio_tone_failed),
+                    failureCode = DiagnosticFailureCode.TIMEOUT
+                )
+                writeFailed -> ToneGenerationResult(
+                    succeeded = false,
+                    note = context.getString(R.string.audio_tone_failed),
+                    failureCode = DiagnosticFailureCode.IO_ERROR
+                )
+                !wroteAnyFrames || !hasRoutedDevice -> ToneGenerationResult(
+                    succeeded = false,
+                    note = context.getString(R.string.audio_tone_failed),
+                    failureCode = DiagnosticFailureCode.HARDWARE_BUSY
+                )
+                else -> ToneGenerationResult(
+                    succeeded = true,
+                    note = context.getString(R.string.audio_tone_success),
+                    failureCode = DiagnosticFailureCode.NONE
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: SecurityException) {
             ToneGenerationResult(
                 succeeded = false,
-                note = context.getString(R.string.audio_tone_exception)
+                note = context.getString(R.string.audio_tone_exception),
+                failureCode = DiagnosticFailureCode.PERMISSION_DENIED
+            )
+        } catch (e: Exception) {
+            ToneGenerationResult(
+                succeeded = false,
+                note = context.getString(R.string.audio_tone_exception),
+                failureCode = DiagnosticFailureCode.UNKNOWN
             )
         } finally {
-            releaseAudioTrack()
+            withContext(NonCancellable) {
+                releaseAudioTrack()
+            }
         }
     }
 
-    override fun startRecording(): Result<Unit> {
+    override fun startRecording(): DiagnosticOutcome<Unit> {
         stopAll()
         if (recordingFile.exists()) {
             runCatching { recordingFile.delete() }
@@ -215,14 +256,40 @@ class AndroidAudioHardwareController @Inject constructor(
             }
             mediaRecorder = recorder
             isRecordingActive = true
-            Result.success(Unit)
+            DiagnosticOutcome(value = Unit)
+        } catch (e: SecurityException) {
+            cleanupFailedRecording(recorder)
+            DiagnosticOutcome(
+                code = DiagnosticFailureCode.PERMISSION_DENIED,
+                detail = e.message
+            )
+        } catch (e: IOException) {
+            cleanupFailedRecording(recorder)
+            DiagnosticOutcome(
+                code = DiagnosticFailureCode.IO_ERROR,
+                detail = e.message
+            )
+        } catch (e: IllegalStateException) {
+            cleanupFailedRecording(recorder)
+            DiagnosticOutcome(
+                code = DiagnosticFailureCode.HARDWARE_BUSY,
+                detail = e.message
+            )
         } catch (e: Exception) {
-            isRecordingActive = false
-            releaseRecorder()
-            if (recordingFile.exists()) {
-                runCatching { recordingFile.delete() }
-            }
-            Result.failure(e)
+            cleanupFailedRecording(recorder)
+            DiagnosticOutcome(
+                code = DiagnosticFailureCode.UNKNOWN,
+                detail = e.message
+            )
+        }
+    }
+
+    private fun cleanupFailedRecording(recorder: MediaRecorder) {
+        isRecordingActive = false
+        mediaRecorder = null
+        runCatching { recorder.release() }
+        if (recordingFile.exists()) {
+            runCatching { recordingFile.delete() }
         }
     }
 
@@ -258,10 +325,11 @@ class AndroidAudioHardwareController @Inject constructor(
         }
     }
 
-    override fun playSample(onCompletion: () -> Unit): Result<Unit> {
+    override fun playSample(onCompletion: () -> Unit): DiagnosticOutcome<Unit> {
         if (!hasRecordedSample()) {
-            return Result.failure(
-                IllegalStateException(context.getString(R.string.audio_no_recorded_sample))
+            return DiagnosticOutcome(
+                code = DiagnosticFailureCode.IO_ERROR,
+                detail = context.getString(R.string.audio_no_recorded_sample)
             )
         }
         stopAll()
@@ -282,10 +350,25 @@ class AndroidAudioHardwareController @Inject constructor(
                 start()
             }
             mediaPlayer = player
-            Result.success(Unit)
+            DiagnosticOutcome(value = Unit)
+        } catch (e: IOException) {
+            releasePlayer()
+            DiagnosticOutcome(
+                code = DiagnosticFailureCode.IO_ERROR,
+                detail = e.message
+            )
+        } catch (e: IllegalStateException) {
+            releasePlayer()
+            DiagnosticOutcome(
+                code = DiagnosticFailureCode.HARDWARE_BUSY,
+                detail = e.message
+            )
         } catch (e: Exception) {
             releasePlayer()
-            Result.failure(e)
+            DiagnosticOutcome(
+                code = DiagnosticFailureCode.UNKNOWN,
+                detail = e.message
+            )
         }
     }
 

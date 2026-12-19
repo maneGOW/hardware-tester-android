@@ -12,16 +12,18 @@ import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.abs
 import kotlin.math.sqrt
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 interface SensorsReader {
     fun observeGuidedSensors(): Flow<GuidedSensorsSnapshot>
-    fun resetMeasurements()
+    fun resetMeasurements(type: SensorTestType? = null)
 }
 
 class AndroidSensorsReader @Inject constructor(
@@ -30,10 +32,10 @@ class AndroidSensorsReader @Inject constructor(
     private val thresholds: SensorThresholdsConfig = SensorThresholdsConfig()
 ) : SensorsReader {
 
-    private val resetEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val resetEvents = MutableSharedFlow<SensorTestType?>(extraBufferCapacity = 1)
 
-    override fun resetMeasurements() {
-        resetEvents.tryEmit(Unit)
+    override fun resetMeasurements(type: SensorTestType?) {
+        resetEvents.tryEmit(type)
     }
 
     override fun observeGuidedSensors(): Flow<GuidedSensorsSnapshot> = callbackFlow {
@@ -262,37 +264,58 @@ class AndroidSensorsReader @Inject constructor(
         }
 
         val resetJob = launch {
-            resetEvents.collect {
-                accelBaselineMag = null
-                accelMaxDelta = 0f
-                accelReadingText = ""
-                accelLastEventMs = null
-
-                gyroMaxSpeed = 0f
-                gyroReadingText = ""
-                gyroLastEventMs = null
-
-                lightBaseline = null
-                lightMaxDelta = 0f
-                lightReadingText = ""
-                lightLastEventMs = null
-
-                proxBaseline = null
-                proxMaxDelta = 0f
-                proxReadingText = ""
-                proxLastEventMs = null
-
+            resetEvents.collect { targetType ->
+                if (targetType == null || targetType == SensorTestType.ACCELEROMETER) {
+                    accelBaselineMag = null
+                    accelMaxDelta = 0f
+                    accelReadingText = ""
+                    accelLastEventMs = null
+                }
+                if (targetType == null || targetType == SensorTestType.GYROSCOPE) {
+                    gyroMaxSpeed = 0f
+                    gyroReadingText = ""
+                    gyroLastEventMs = null
+                }
+                if (targetType == null || targetType == SensorTestType.LIGHT) {
+                    lightBaseline = null
+                    lightMaxDelta = 0f
+                    lightReadingText = ""
+                    lightLastEventMs = null
+                }
+                if (targetType == null || targetType == SensorTestType.PROXIMITY) {
+                    proxBaseline = null
+                    proxMaxDelta = 0f
+                    proxReadingText = ""
+                    proxLastEventMs = null
+                }
                 trySend(buildSnapshot())
             }
         }
 
+        var registeredCount = 0
         sensorsByType.values.filterNotNull().forEach { sensor ->
-            sensorManager.registerListener(listener, sensor, thresholds.samplingPeriodUs)
+            val registered = runCatching {
+                sensorManager.registerListener(listener, sensor, thresholds.samplingPeriodUs)
+            }.getOrDefault(false)
+            if (registered) registeredCount++
+        }
+
+        if (registeredCount == 0 && sensorsByType.values.any { it != null }) {
+            close(IllegalStateException("Failed to register any sensor listener"))
+            return@callbackFlow
         }
 
         awaitClose {
             resetJob.cancel()
-            sensorManager.unregisterListener(listener)
+            runCatching {
+                kotlinx.coroutines.runBlocking(NonCancellable) {
+                    withContext(NonCancellable) {
+                        sensorManager.unregisterListener(listener)
+                    }
+                }
+            }.onFailure {
+                sensorManager.unregisterListener(listener)
+            }
         }
     }.flowOn(dispatchers.io)
 }

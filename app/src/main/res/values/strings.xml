@@ -23,6 +23,11 @@
     <string name="pixel_section_mode">Mode</string>
     <string name="pixel_section_duration">Duration</string>
 
+    <string name="audio_run_auto_test">Run auto test</string>
+    <string name="audio_mic_ready_to_play">Sample ready to play</string>
+    <string name="audio_record_sample">Record sample</string>
+    <string name="audio_play_sample">Play sample</string>
+
     <!-- Shared statuses and counters -->
     <string name="status_ok">OK</string>
     <string name="status_fail">Fail</string>
