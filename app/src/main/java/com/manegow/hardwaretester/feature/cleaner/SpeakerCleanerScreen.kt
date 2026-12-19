@@ -42,9 +42,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,7 +76,7 @@ fun SpeakerCleanerScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("Limpiador de bocinas") },
+                title = { Text(stringResource(R.string.cleaner_title)) },
                 navigationIcon = {
                     IconButton(
                         onClick = {
@@ -86,7 +88,7 @@ fun SpeakerCleanerScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Volver"
+                            contentDescription = stringResource(R.string.common_back)
                         )
                     }
                 }
@@ -139,7 +141,10 @@ fun SpeakerCleanerScreen(
                 ) {
                     Icon(Icons.Rounded.Stop, contentDescription = null)
                     Spacer(modifier = Modifier.size(8.dp))
-                    Text("Detener limpieza", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = stringResource(R.string.cleaner_stop_cleaning),
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             } else {
                 Button(
@@ -151,7 +156,10 @@ fun SpeakerCleanerScreen(
                 ) {
                     Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                     Spacer(modifier = Modifier.size(8.dp))
-                    Text("Iniciar limpieza", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = stringResource(R.string.cleaner_start_cleaning),
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }
@@ -165,6 +173,7 @@ private fun StatusCard(
     progress: Float,
     isRunning: Boolean
 ) {
+    val modeLabel = stringResource(mode.labelRes)
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -198,7 +207,11 @@ private fun StatusCard(
             )
 
             Text(
-                text = if (isRunning) "Emitiendo: ${mode.label}" else "Listo para iniciar",
+                text = if (isRunning) {
+                    stringResource(R.string.cleaner_emitting_mode, modeLabel)
+                } else {
+                    stringResource(R.string.cleaner_ready_to_start)
+                },
                 style = MaterialTheme.typography.titleMedium
             )
 
@@ -219,7 +232,7 @@ private fun ModeSelectorSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = "Modo de sonido",
+            text = stringResource(R.string.cleaner_section_mode),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold
         )
@@ -235,7 +248,7 @@ private fun ModeSelectorSection(
                     enabled = enabled,
                     label = {
                         Text(
-                            text = mode.label,
+                            text = stringResource(mode.labelRes),
                             maxLines = 1
                         )
                     }
@@ -243,7 +256,7 @@ private fun ModeSelectorSection(
             }
         }
         Text(
-            text = selectedMode.detail,
+            text = stringResource(selectedMode.detailRes),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -259,7 +272,7 @@ private fun DurationSelectorSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = "Temporizador",
+            text = stringResource(R.string.cleaner_section_timer),
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold
         )
@@ -271,7 +284,7 @@ private fun DurationSelectorSection(
                     selected = seconds == selectedDuration,
                     onClick = { onSelectDuration(seconds) },
                     enabled = enabled,
-                    label = { Text("${seconds}s") }
+                    label = { Text(stringResource(R.string.common_duration_seconds, seconds)) }
                 )
             }
         }
@@ -296,7 +309,7 @@ private fun WarningBanner() {
                 contentDescription = null
             )
             Text(
-                text = "Desconecta audífonos, sube el volumen al máximo y orienta la bocina hacia abajo.",
+                text = stringResource(R.string.cleaner_warning_text),
                 style = MaterialTheme.typography.bodySmall
             )
         }

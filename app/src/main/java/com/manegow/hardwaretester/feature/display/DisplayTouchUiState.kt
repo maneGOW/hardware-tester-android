@@ -1,5 +1,7 @@
 package com.manegow.hardwaretester.feature.display
 
+import androidx.annotation.StringRes
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.model.HardwareTestState
 import com.manegow.hardwaretester.core.model.TestStatus
 
@@ -11,6 +13,15 @@ enum class ActiveDisplayRunner {
     REFRESH_RATE,
     SWEEP_GRADIENT,
     CHECKERBOARD
+}
+
+sealed interface DisplayDetailText {
+    data class Resource(
+        @StringRes val resId: Int,
+        val args: List<Any> = emptyList()
+    ) : DisplayDetailText
+
+    data class Literal(val value: String) : DisplayDetailText
 }
 
 data class DisplayUiState(
@@ -38,6 +49,54 @@ data class DisplayUiState(
 
     val multiTouchPassed: Boolean
         get() = maxSimultaneousTouches >= config.minMultiTouchPointers
+
+    val resolvedDetails: Map<DisplaySubTestType, DisplayDetailText>
+        get() = DisplaySubTestType.entries.associateWith { type ->
+            when (type) {
+                DisplaySubTestType.SOLID_COLORS -> DisplayDetailText.Resource(
+                    resId = R.string.display_detail_solid_colors,
+                    args = listOf(visitedSolidColors.size, SolidColorStep.entries.size)
+                )
+                DisplaySubTestType.TOUCH_GRID -> DisplayDetailText.Resource(
+                    resId = R.string.display_detail_touch_grid,
+                    args = listOf(touchedCellIndices.size, config.totalCells)
+                )
+                DisplaySubTestType.MULTI_TOUCH -> {
+                    if (maxSimultaneousTouches > 0) {
+                        DisplayDetailText.Resource(
+                            resId = R.string.display_detail_multitouch_max,
+                            args = listOf(maxSimultaneousTouches, config.minMultiTouchPointers)
+                        )
+                    } else {
+                        DisplayDetailText.Resource(R.string.display_detail_multitouch_none)
+                    }
+                }
+                DisplaySubTestType.REFRESH_RATE -> {
+                    if (measuredHz > 0) {
+                        DisplayDetailText.Resource(
+                            resId = R.string.display_detail_refresh_hz,
+                            args = listOf(measuredHz)
+                        )
+                    } else {
+                        DisplayDetailText.Resource(R.string.display_detail_refresh_none)
+                    }
+                }
+                DisplaySubTestType.SWEEP_GRADIENT -> {
+                    if (sweepCompleted) {
+                        DisplayDetailText.Resource(R.string.common_sweep_completed)
+                    } else {
+                        DisplayDetailText.Resource(R.string.status_pending)
+                    }
+                }
+                DisplaySubTestType.CHECKERBOARD -> {
+                    if (checkerboardInspected) {
+                        DisplayDetailText.Resource(R.string.display_detail_checkerboard_inspected)
+                    } else {
+                        DisplayDetailText.Resource(R.string.status_pending)
+                    }
+                }
+            }
+        }
 
     val resolvedItems: List<DisplaySubTestItem>
         get() = DisplaySubTestType.entries.map { type ->
@@ -87,29 +146,11 @@ data class DisplayUiState(
             }
 
             val finalStatus = manualOverrides[type] ?: autoStatus
-            val detail = when (type) {
-                DisplaySubTestType.SOLID_COLORS ->
-                    "Colores: ${visitedSolidColors.size}/${SolidColorStep.entries.size}"
-                DisplaySubTestType.TOUCH_GRID ->
-                    "Celdas: ${touchedCellIndices.size}/${config.totalCells}"
-                DisplaySubTestType.MULTI_TOUCH ->
-                    if (maxSimultaneousTouches > 0) {
-                        "Máx. dedos: $maxSimultaneousTouches (mín. ${config.minMultiTouchPointers})"
-                    } else {
-                        "Sin toques"
-                    }
-                DisplaySubTestType.REFRESH_RATE ->
-                    if (measuredHz > 0) "Medido: $measuredHz Hz" else "Sin medición"
-                DisplaySubTestType.SWEEP_GRADIENT ->
-                    if (sweepCompleted) "Barrido completado" else "Pendiente"
-                DisplaySubTestType.CHECKERBOARD ->
-                    if (checkerboardInspected) "Patrón revisado" else "Pendiente"
-            }
 
             DisplaySubTestItem(
                 type = type,
                 status = finalStatus,
-                detailText = detail
+                detailText = ""
             )
         }
 

@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 
 @Composable
@@ -49,7 +51,11 @@ fun CameraPreviewBox(
 ) {
     val currentOnPreviewError by rememberUpdatedState(onPreviewError)
     val isFrontLens = lensFacing == CameraCharacteristics.LENS_FACING_FRONT
-    val lensLabel = if (isFrontLens) "Cámara frontal" else "Cámara trasera"
+    val lensLabel = if (isFrontLens) {
+        stringResource(R.string.camera_preview_front_label)
+    } else {
+        stringResource(R.string.camera_preview_back_label)
+    }
 
     Card(
         modifier = modifier
@@ -87,13 +93,13 @@ fun CameraPreviewBox(
                         modifier = Modifier.size(28.dp)
                     )
                     Text(
-                        text = "Vista previa detenida",
+                        text = stringResource(R.string.camera_preview_stopped_title),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "Abre la cámara correspondiente para verificar imagen y enfoque.",
+                        text = stringResource(R.string.camera_preview_stopped_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -113,6 +119,7 @@ private fun ActiveCameraPreviewSurface(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val currentOnPreviewError by rememberUpdatedState(onPreviewError)
+    val fallbackErrorMessage = stringResource(R.string.camera_preview_error_open)
 
     val previewView = remember(context) {
         PreviewView(context).apply {
@@ -146,9 +153,7 @@ private fun ActiveCameraPreviewSurface(
                 cameraProvider.bindToLifecycle(lifecycleOwner, selector, preview)
             } catch (ex: Exception) {
                 if (!isDisposed) {
-                    currentOnPreviewError(
-                        ex.localizedMessage ?: "No se pudo abrir la vista previa de cámara"
-                    )
+                    currentOnPreviewError(ex.localizedMessage ?: fallbackErrorMessage)
                 }
             }
         }
@@ -188,7 +193,7 @@ private fun ActiveCameraPreviewSurface(
                     modifier = Modifier.size(10.dp)
                 )
                 Text(
-                    text = "En vivo • $lensLabel",
+                    text = stringResource(R.string.camera_preview_live_badge, lensLabel),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurface

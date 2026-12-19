@@ -29,7 +29,6 @@ class AdsManager @Inject constructor(
 
     fun bannerAdUnitId(slot: AdScreenSlot): String {
         return when (slot) {
-            // IDs de prueba oficiales de Google Mobile Ads para Banner
             AdScreenSlot.DASHBOARD -> TEST_BANNER_AD_UNIT_ID
             AdScreenSlot.SETTINGS -> TEST_BANNER_AD_UNIT_ID
             AdScreenSlot.SOLUTIONS -> TEST_BANNER_AD_UNIT_ID

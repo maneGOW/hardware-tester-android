@@ -58,10 +58,12 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 import kotlin.math.PI
 import kotlin.math.cos
@@ -92,11 +94,12 @@ fun GuidedSensorRunnerScreen(
     )
     val progressPercent = (animatedProgress * 100f).roundToInt().coerceIn(0, 100)
 
+    val sensorTitle = stringResource(item.type.titleRes)
     val actionPrompt = when (item.type) {
-        SensorTestType.GYROSCOPE -> "Gira el celular"
-        SensorTestType.ACCELEROMETER -> "Inclina o agita el celular"
-        SensorTestType.LIGHT -> "Cambia la luz sobre el sensor"
-        SensorTestType.PROXIMITY -> "Acerca la mano al sensor superior"
+        SensorTestType.GYROSCOPE -> stringResource(R.string.sensor_prompt_gyroscope)
+        SensorTestType.ACCELEROMETER -> stringResource(R.string.sensor_prompt_accelerometer)
+        SensorTestType.LIGHT -> stringResource(R.string.sensor_prompt_light)
+        SensorTestType.PROXIMITY -> stringResource(R.string.sensor_prompt_proximity)
     }
 
     Scaffold(
@@ -110,7 +113,7 @@ fun GuidedSensorRunnerScreen(
                 ),
                 title = {
                     Text(
-                        text = item.type.title,
+                        text = sensorTitle,
                         fontWeight = FontWeight.SemiBold
                     )
                 },
@@ -118,7 +121,7 @@ fun GuidedSensorRunnerScreen(
                     IconButton(onClick = onBackToSensorsList) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Regresar a pruebas de sensores"
+                            contentDescription = stringResource(R.string.common_nav_back)
                         )
                     }
                 },
@@ -126,7 +129,7 @@ fun GuidedSensorRunnerScreen(
                     IconButton(onClick = onRestartSensors) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Reiniciar lectura"
+                            contentDescription = stringResource(R.string.sensor_runner_cd_restart)
                         )
                     }
                 }
@@ -161,9 +164,9 @@ fun GuidedSensorRunnerScreen(
                 ) {
                     Text(
                         text = when {
-                            isPassed -> "Completado (100%)"
-                            isFailed -> "Con falla"
-                            isUnavailable -> "No disponible"
+                            isPassed -> stringResource(R.string.sensor_runner_status_completed)
+                            isFailed -> stringResource(R.string.status_failed)
+                            isUnavailable -> stringResource(R.string.status_unavailable)
                             else -> actionPrompt
                         },
                         style = MaterialTheme.typography.labelLarge,
@@ -179,10 +182,13 @@ fun GuidedSensorRunnerScreen(
 
                 Text(
                     text = when {
-                        isPassed -> "¡${item.type.title} aprobado!"
-                        isFailed -> "${item.type.title} marcado con falla"
-                        isUnavailable -> "${item.type.title} no disponible"
-                        else -> "Vamos a probar ${item.type.title.lowercase()}"
+                        isPassed -> stringResource(R.string.sensor_runner_heading_passed, sensorTitle)
+                        isFailed -> stringResource(R.string.sensor_runner_heading_failed, sensorTitle)
+                        isUnavailable -> stringResource(R.string.sensor_runner_heading_unavailable, sensorTitle)
+                        else -> stringResource(
+                            R.string.sensor_runner_heading_intro,
+                            sensorTitle.lowercase()
+                        )
                     },
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
@@ -190,7 +196,7 @@ fun GuidedSensorRunnerScreen(
                 )
 
                 Text(
-                    text = item.type.instruction,
+                    text = stringResource(item.type.instructionRes),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
@@ -216,13 +222,13 @@ fun GuidedSensorRunnerScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Progreso de la prueba",
+                            text = stringResource(R.string.sensor_runner_progress_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         if (!isUnavailable) {
                             Text(
-                                text = "$progressPercent%",
+                                text = stringResource(R.string.sensor_runner_progress_percent, progressPercent),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
@@ -242,9 +248,9 @@ fun GuidedSensorRunnerScreen(
 
                     Text(
                         text = if (item.latestReadingText.isNotBlank()) {
-                            "Lectura actual: ${item.latestReadingText}"
+                            stringResource(R.string.sensor_runner_reading_current, item.latestReadingText)
                         } else {
-                            "Esperando señal del sensor..."
+                            stringResource(R.string.sensor_runner_reading_waiting)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -270,7 +276,7 @@ fun GuidedSensorRunnerScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "Sin lecturas suficientes aún. Reintenta el movimiento o marca falla si no responde.",
+                                text = stringResource(R.string.sensor_runner_timeout_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error
                             )
@@ -290,7 +296,7 @@ fun GuidedSensorRunnerScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "Objetivo alcanzado automáticamente.",
+                                    text = stringResource(R.string.sensor_runner_auto_passed),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium,
                                     color = MaterialTheme.colorScheme.primary
@@ -310,7 +316,7 @@ fun GuidedSensorRunnerScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "Marcado manualmente con falla.",
+                                    text = stringResource(R.string.sensor_runner_manual_failed),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.error
                                 )
@@ -330,7 +336,11 @@ fun GuidedSensorRunnerScreen(
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text(
-                        if (isPassed) "Listo • Regresar a sensores" else "Regresar a pruebas de sensores"
+                        if (isPassed) {
+                            stringResource(R.string.sensor_runner_done_back)
+                        } else {
+                            stringResource(R.string.sensor_runner_back_list)
+                        }
                     )
                 }
 
@@ -350,7 +360,7 @@ fun GuidedSensorRunnerScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Reintentar")
+                            Text(stringResource(R.string.common_retry))
                         }
 
                         if (isFailed) {
@@ -359,7 +369,7 @@ fun GuidedSensorRunnerScreen(
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("Usar auto")
+                                Text(stringResource(R.string.sensor_runner_use_auto))
                             }
                         } else {
                             OutlinedButton(
@@ -367,7 +377,7 @@ fun GuidedSensorRunnerScreen(
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("Marcar falla")
+                                Text(stringResource(R.string.common_mark_failed))
                             }
                         }
                     }
@@ -749,9 +759,9 @@ private fun GuidedSensorRunnerGyroPreview() {
             item = GuidedSensorItem(
                 type = SensorTestType.GYROSCOPE,
                 isAvailable = true,
-                latestReadingText = "X: 0.42 • Y: -0.18 • Z: 0.05 rad/s",
+                latestReadingText = stringResource(R.string.sensor_preview_gyro_reading),
                 progressFraction = 0.55f,
-                thresholdDescription = "Gira el celular para completar la lectura",
+                thresholdDescription = stringResource(R.string.sensor_preview_gyro_threshold),
                 status = IndividualSensorStatus.PENDING,
                 lastEventTimestampMs = null
             ),
@@ -771,9 +781,9 @@ private fun GuidedSensorRunnerLightPreview() {
             item = GuidedSensorItem(
                 type = SensorTestType.LIGHT,
                 isAvailable = true,
-                latestReadingText = "12.0 lx",
+                latestReadingText = stringResource(R.string.sensor_preview_light_reading),
                 progressFraction = 0.6f,
-                thresholdDescription = "Meta: Δ 20 lx (máx: 12.0)",
+                thresholdDescription = stringResource(R.string.sensor_preview_light_threshold),
                 status = IndividualSensorStatus.PENDING,
                 lastEventTimestampMs = null
             ),

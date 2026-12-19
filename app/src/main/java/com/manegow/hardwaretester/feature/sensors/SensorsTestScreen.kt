@@ -48,12 +48,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.model.HardwareTestState
 import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
@@ -105,17 +107,17 @@ fun SensorsTestContent(
     modifier: Modifier = Modifier
 ) {
     val moduleStatusLabel = when (state.lastRecordedStatus) {
-        TestStatus.UNTESTED -> "Sin registrar"
-        TestStatus.PASSED -> "Aprobado"
-        TestStatus.FAILED -> "Con falla"
+        TestStatus.UNTESTED -> stringResource(R.string.common_unregistered)
+        TestStatus.PASSED -> stringResource(R.string.status_passed)
+        TestStatus.FAILED -> stringResource(R.string.status_failed)
     }
 
     val testStateLabel = when (state.moduleTestState) {
-        HardwareTestState.IDLE -> "En espera"
-        HardwareTestState.RUNNING -> "En curso"
-        HardwareTestState.PASSED -> "Aprobado"
-        HardwareTestState.FAILED -> "Con falla"
-        HardwareTestState.UNSUPPORTED -> "No soportado"
+        HardwareTestState.IDLE -> stringResource(R.string.status_idle)
+        HardwareTestState.RUNNING -> stringResource(R.string.status_running)
+        HardwareTestState.PASSED -> stringResource(R.string.status_passed)
+        HardwareTestState.FAILED -> stringResource(R.string.status_failed)
+        HardwareTestState.UNSUPPORTED -> stringResource(R.string.status_unsupported)
     }
 
     val errorMessage: String? = state.errorReason?.toUserMessage()
@@ -132,12 +134,16 @@ fun SensorsTestContent(
                 title = {
                     Column {
                         Text(
-                            text = "Pruebas de Sensores",
+                            text = stringResource(R.string.sensors_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Estado: $testStateLabel • Sesión: $moduleStatusLabel",
+                            text = stringResource(
+                                R.string.sensors_subtitle,
+                                testStateLabel,
+                                moduleStatusLabel
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -147,7 +153,7 @@ fun SensorsTestContent(
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Regresar"
+                            contentDescription = stringResource(R.string.common_nav_back)
                         )
                     }
                 },
@@ -155,7 +161,7 @@ fun SensorsTestContent(
                     IconButton(onClick = onRestartObserving) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Reiniciar pruebas de sensores"
+                            contentDescription = stringResource(R.string.sensors_cd_reset)
                         )
                     }
                 }
@@ -207,10 +213,11 @@ fun SensorsTestContent(
     }
 }
 
+@Composable
 private fun SensorErrorReason.toUserMessage(): String = when (this) {
-    SensorErrorReason.READ_INTERRUPTED -> "No se pudieron leer las pruebas de sensores."
-    SensorErrorReason.UNSUPPORTED_HARDWARE -> "Este dispositivo no cuenta con sensores compatibles."
-    SensorErrorReason.SENSOR_TIMEOUT -> "El sensor tardó más de lo esperado en responder."
+    SensorErrorReason.READ_INTERRUPTED -> stringResource(R.string.sensors_error_read_interrupted)
+    SensorErrorReason.UNSUPPORTED_HARDWARE -> stringResource(R.string.sensors_error_unsupported_hardware)
+    SensorErrorReason.SENSOR_TIMEOUT -> stringResource(R.string.sensors_error_timeout)
 }
 
 @Composable
@@ -225,7 +232,7 @@ private fun LoadingSensorsState(modifier: Modifier = Modifier) {
         ) {
             CircularProgressIndicator()
             Text(
-                text = "Iniciando lectura de sensores...",
+                text = stringResource(R.string.sensors_loading),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -268,9 +275,9 @@ private fun ErrorSensorsCard(
             ) {
                 Text(
                     text = if (isUnsupported) {
-                        "Sensores no soportados"
+                        stringResource(R.string.sensors_error_title_unsupported)
                     } else {
-                        "Error al leer sensores"
+                        stringResource(R.string.sensors_error_title_read)
                     },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
@@ -282,7 +289,7 @@ private fun ErrorSensorsCard(
                     color = secondaryColor
                 )
                 OutlinedButton(onClick = onRetry) {
-                    Text("Reintentar")
+                    Text(stringResource(R.string.common_retry))
                 }
             }
         }
@@ -369,12 +376,16 @@ private fun SensorsSummaryCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Sensores disponibles",
+                    text = stringResource(R.string.sensors_summary_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "$reviewedAvailable / $availableTotal revisados",
+                    text = stringResource(
+                        R.string.dashboard_progress_reviewed,
+                        reviewedAvailable,
+                        availableTotal
+                    ),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -393,21 +404,21 @@ private fun SensorsSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SensorCounterPill(
-                    label = "OK",
+                    label = stringResource(R.string.status_ok),
                     count = passedCount,
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.weight(1f)
                 )
                 SensorCounterPill(
-                    label = "Falla",
+                    label = stringResource(R.string.status_fail),
                     count = failedCount,
                     containerColor = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.weight(1f)
                 )
                 SensorCounterPill(
-                    label = "Pendientes",
+                    label = stringResource(R.string.status_pending_plural),
                     count = pendingCount,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -416,6 +427,7 @@ private fun SensorsSummaryCard(
             }
 
             if (nextPending != null) {
+                val nextSensorTitle = stringResource(nextPending.type.titleRes)
                 Button(
                     onClick = { onStartGuidedSensor(nextPending.type) },
                     modifier = Modifier.fillMaxWidth(),
@@ -428,14 +440,14 @@ private fun SensorsSummaryCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Probar ${nextPending.type.title}",
+                        text = stringResource(R.string.sensors_test_sensor, nextSensorTitle),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             } else if (availableTotal > 0) {
                 Text(
-                    text = "Todos los sensores disponibles fueron revisados.",
+                    text = stringResource(R.string.sensors_all_reviewed),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -466,7 +478,7 @@ private fun ModuleResultFooter(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Con falla")
+            Text(stringResource(R.string.common_failed))
         }
         Button(
             onClick = onMarkModulePassed,
@@ -480,7 +492,7 @@ private fun ModuleResultFooter(
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Funcionó")
+            Text(stringResource(R.string.common_passed))
         }
     }
 }
@@ -526,25 +538,25 @@ private fun SensorSelectorCard(
 ) {
     val (statusLabel, badgeContainer, badgeContent, statusIcon) = when (item.status) {
         IndividualSensorStatus.PASSED -> SensorBadgeStyle(
-            label = "OK",
+            label = stringResource(R.string.status_ok),
             container = MaterialTheme.colorScheme.primaryContainer,
             content = MaterialTheme.colorScheme.onPrimaryContainer,
             icon = Icons.Rounded.CheckCircle
         )
         IndividualSensorStatus.FAILED -> SensorBadgeStyle(
-            label = "Falla",
+            label = stringResource(R.string.status_fail),
             container = MaterialTheme.colorScheme.errorContainer,
             content = MaterialTheme.colorScheme.onErrorContainer,
             icon = Icons.Rounded.Error
         )
         IndividualSensorStatus.PENDING -> SensorBadgeStyle(
-            label = "Pendiente",
+            label = stringResource(R.string.status_pending),
             container = MaterialTheme.colorScheme.surfaceContainerHighest,
             content = MaterialTheme.colorScheme.onSurfaceVariant,
             icon = Icons.Outlined.RadioButtonUnchecked
         )
         IndividualSensorStatus.UNAVAILABLE -> SensorBadgeStyle(
-            label = "No disponible",
+            label = stringResource(R.string.status_unavailable),
             container = MaterialTheme.colorScheme.surfaceContainerHigh,
             content = MaterialTheme.colorScheme.onSurfaceVariant,
             icon = Icons.Outlined.Block
@@ -588,7 +600,7 @@ private fun SensorSelectorCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = item.type.title,
+                    text = stringResource(item.type.titleRes),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -632,7 +644,7 @@ private fun SensorSelectorCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Probar")
+                Text(stringResource(R.string.common_test))
             }
         }
     }

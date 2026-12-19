@@ -10,6 +10,7 @@ import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import com.manegow.hardwaretester.R
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 
@@ -34,7 +35,7 @@ class AndroidConnectivityHardwareController @Inject constructor(
         if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI)) {
             return SubTestCheckResult(
                 status = ConnectivitySubTestStatus.FAILED,
-                detail = "Hardware Wi-Fi no reportado"
+                detail = context.getString(R.string.connectivity_wifi_no_hardware)
             )
         }
 
@@ -49,16 +50,16 @@ class AndroidConnectivityHardwareController @Inject constructor(
         return when {
             isWifiConnected -> SubTestCheckResult(
                 status = ConnectivitySubTestStatus.PASSED,
-                detail = "Wi-Fi activo y conectado"
+                detail = context.getString(R.string.connectivity_wifi_connected)
             )
             isWifiEnabled -> SubTestCheckResult(
                 status = ConnectivitySubTestStatus.PASSED,
-                detail = "Wi-Fi encendido (sin red asociada)"
+                detail = context.getString(R.string.connectivity_wifi_enabled_no_net)
             )
             else -> SubTestCheckResult(
                 status = ConnectivitySubTestStatus.PENDING,
-                detail = "Wi-Fi desactivado — enciéndelo y vuelve a probar",
-                message = "Wi-Fi está apagado; actívalo para comprobar su enlace."
+                detail = context.getString(R.string.connectivity_wifi_disabled_detail),
+                message = context.getString(R.string.connectivity_wifi_disabled_msg)
             )
         }
     }
@@ -67,7 +68,7 @@ class AndroidConnectivityHardwareController @Inject constructor(
         if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH)) {
             return SubTestCheckResult(
                 status = ConnectivitySubTestStatus.FAILED,
-                detail = "Hardware Bluetooth no reportado"
+                detail = context.getString(R.string.connectivity_bt_no_hardware)
             )
         }
 
@@ -79,8 +80,8 @@ class AndroidConnectivityHardwareController @Inject constructor(
             if (!granted) {
                 return SubTestCheckResult(
                     status = ConnectivitySubTestStatus.PENDING,
-                    detail = "Permiso BLUETOOTH_CONNECT pendiente",
-                    message = "Concede el permiso de Bluetooth para consultar el adaptador."
+                    detail = context.getString(R.string.connectivity_bt_permission_detail),
+                    message = context.getString(R.string.connectivity_bt_permission_msg)
                 )
             }
         }
@@ -88,22 +89,22 @@ class AndroidConnectivityHardwareController @Inject constructor(
         val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
         val adapter = btManager?.adapter ?: return SubTestCheckResult(
             status = ConnectivitySubTestStatus.FAILED,
-            detail = "Adaptador Bluetooth no disponible"
+            detail = context.getString(R.string.connectivity_bt_unavailable)
         )
 
         val enabled = runCatching { adapter.isEnabled }.getOrDefault(false)
         return if (enabled) {
             val adapterName = runCatching { adapter.name }.getOrNull()?.takeIf { it.isNotBlank() }
-                ?: "Adaptador listo"
+                ?: context.getString(R.string.connectivity_bt_adapter_ready)
             SubTestCheckResult(
                 status = ConnectivitySubTestStatus.PASSED,
-                detail = "Bluetooth activo ($adapterName)"
+                detail = context.getString(R.string.connectivity_bt_active, adapterName)
             )
         } else {
             SubTestCheckResult(
                 status = ConnectivitySubTestStatus.PENDING,
-                detail = "Bluetooth desactivado — enciéndelo y vuelve a probar",
-                message = "Bluetooth está apagado; actívalo para comprobar su estado."
+                detail = context.getString(R.string.connectivity_bt_disabled_detail),
+                message = context.getString(R.string.connectivity_bt_disabled_msg)
             )
         }
     }
@@ -112,7 +113,7 @@ class AndroidConnectivityHardwareController @Inject constructor(
         if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)) {
             return SubTestCheckResult(
                 status = ConnectivitySubTestStatus.FAILED,
-                detail = "Sin radio celular (FEATURE_TELEPHONY)"
+                detail = context.getString(R.string.connectivity_cell_no_hardware)
             )
         }
 
@@ -124,13 +125,13 @@ class AndroidConnectivityHardwareController @Inject constructor(
         return if (hasCellularTransport) {
             SubTestCheckResult(
                 status = ConnectivitySubTestStatus.PASSED,
-                detail = "Datos móviles activos"
+                detail = context.getString(R.string.connectivity_cell_active)
             )
         } else {
             SubTestCheckResult(
                 status = ConnectivitySubTestStatus.PENDING,
-                detail = "Sin conexión celular activa (revisa SIM o datos)",
-                message = "No hay enlace celular activo; verifica SIM, señal o datos móviles."
+                detail = context.getString(R.string.connectivity_cell_inactive_detail),
+                message = context.getString(R.string.connectivity_cell_inactive_msg)
             )
         }
     }
@@ -141,7 +142,7 @@ class AndroidConnectivityHardwareController @Inject constructor(
         if (lm == null) {
             return SubTestCheckResult(
                 status = ConnectivitySubTestStatus.FAILED,
-                detail = "Servicio de ubicación no disponible"
+                detail = context.getString(R.string.connectivity_gps_service_unavailable)
             )
         }
 
@@ -159,22 +160,21 @@ class AndroidConnectivityHardwareController @Inject constructor(
         return when {
             gpsProviderEnabled -> SubTestCheckResult(
                 status = ConnectivitySubTestStatus.PASSED,
-                detail = "GPS habilitado y proveedor activo"
+                detail = context.getString(R.string.connectivity_gps_provider_active)
             )
             locationEnabled && hasGpsFeature -> SubTestCheckResult(
                 status = ConnectivitySubTestStatus.PASSED,
-                detail = "Ubicación activa (GPS disponible)"
+                detail = context.getString(R.string.connectivity_gps_location_available)
             )
             locationEnabled -> SubTestCheckResult(
                 status = ConnectivitySubTestStatus.PASSED,
-                detail = "Ubicación activa (sin receptor GPS dedicado)"
+                detail = context.getString(R.string.connectivity_gps_location_no_hw)
             )
             else -> SubTestCheckResult(
                 status = ConnectivitySubTestStatus.PENDING,
-                detail = "Ubicación/GPS desactivada — actívala y vuelve a probar",
-                message = "La ubicación del sistema está desactivada."
+                detail = context.getString(R.string.connectivity_gps_disabled_detail),
+                message = context.getString(R.string.connectivity_gps_disabled_msg)
             )
         }
     }
 }
-

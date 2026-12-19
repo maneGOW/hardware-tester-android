@@ -1,5 +1,6 @@
 package com.manegow.hardwaretester.feature.solutions
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,10 +36,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.ads.AdPlacementPolicy
 import com.manegow.hardwaretester.core.ads.AdScreenSlot
 import com.manegow.hardwaretester.core.ads.AdsManager
@@ -46,9 +49,9 @@ import com.manegow.hardwaretester.core.ads.HardwareAdBanner
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 
 private data class SolutionToolItem(
-    val title: String,
-    val description: String,
-    val badge: String,
+    @StringRes val titleRes: Int,
+    @StringRes val descriptionRes: Int,
+    @StringRes val badgeRes: Int,
     val icon: ImageVector,
     val onClick: () -> Unit
 )
@@ -71,23 +74,23 @@ fun SolutionsScreen(
 
     val tools = listOf(
         SolutionToolItem(
-            title = "Limpiador de bocinas",
-            description = "Tonos y barrido de frecuencias para expulsar humedad o polvo.",
-            badge = "Audio",
+            titleRes = R.string.solutions_speaker_title,
+            descriptionRes = R.string.solutions_speaker_description,
+            badgeRes = R.string.solutions_speaker_badge,
             icon = Icons.Rounded.GraphicEq,
             onClick = onOpenSpeakerCleaner
         ),
         SolutionToolItem(
-            title = "Revivir píxeles",
-            description = "Ciclos de color y ruido para intentar destrabar píxeles atascados.",
-            badge = "LCD / IPS",
+            titleRes = R.string.solutions_pixel_title,
+            descriptionRes = R.string.solutions_pixel_description,
+            badgeRes = R.string.solutions_pixel_badge,
             icon = Icons.Rounded.Gradient,
             onClick = onOpenPixelFixer
         ),
         SolutionToolItem(
-            title = "Alivio OLED",
-            description = "Patrones suaves de grises y barras para atenuar retención temporal.",
-            badge = "OLED",
+            titleRes = R.string.solutions_oled_title,
+            descriptionRes = R.string.solutions_oled_description,
+            badgeRes = R.string.solutions_oled_badge,
             icon = Icons.Rounded.BlurOn,
             onClick = onOpenOledRefresh
         )
@@ -106,12 +109,12 @@ fun SolutionsScreen(
                 title = {
                     Column {
                         Text(
-                            text = "Hardware Solutions",
+                            text = stringResource(R.string.solutions_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Utilidades y mantenimiento",
+                            text = stringResource(R.string.solutions_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -122,7 +125,7 @@ fun SolutionsScreen(
                         IconButton(onClick = onSettingsClick) {
                             Icon(
                                 imageVector = Icons.Rounded.AccountCircle,
-                                contentDescription = "Ajustes y perfil"
+                                contentDescription = stringResource(R.string.solutions_cd_settings)
                             )
                         }
                     }
@@ -168,12 +171,12 @@ fun SolutionsScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = "Mantenimiento asistido",
+                            text = stringResource(R.string.solutions_summary_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Ejecuta rutinas de audio o patrones a pantalla completa. En ciclos de panel, toca cualquier zona para detener.",
+                            text = stringResource(R.string.solutions_summary_body),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -183,14 +186,14 @@ fun SolutionsScreen(
 
             item(key = "solutions_header") {
                 Text(
-                    text = "Herramientas (${tools.size})",
+                    text = stringResource(R.string.solutions_header_tools, tools.size),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp, start = 2.dp)
                 )
             }
 
-            items(tools, key = { it.title }) { tool ->
+            items(tools, key = { it.titleRes }) { tool ->
                 SolutionToolCard(item = tool)
             }
         }
@@ -234,14 +237,14 @@ private fun SolutionToolCard(item: SolutionToolItem) {
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
-                    text = item.title,
+                    text = stringResource(item.titleRes),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = item.description,
+                    text = stringResource(item.descriptionRes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -254,7 +257,7 @@ private fun SolutionToolCard(item: SolutionToolItem) {
                 color = MaterialTheme.colorScheme.surfaceContainerHighest
             ) {
                 Text(
-                    text = item.badge,
+                    text = stringResource(item.badgeRes),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

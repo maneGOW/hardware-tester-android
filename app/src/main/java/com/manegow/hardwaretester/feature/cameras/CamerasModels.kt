@@ -1,29 +1,32 @@
 package com.manegow.hardwaretester.feature.cameras
 
+import androidx.annotation.StringRes
+import com.manegow.hardwaretester.R
+
 enum class CameraSubTestType(
-    val title: String,
-    val stepHint: String,
-    val guideInstruction: String
+    @StringRes val titleRes: Int,
+    @StringRes val stepHintRes: Int,
+    @StringRes val guideInstructionRes: Int
 ) {
     REAR_CAMERA(
-        title = "Cámara trasera",
-        stepHint = "Paso 1 de 4 • Lente principal trasero",
-        guideInstruction = "Observa la imagen en vivo: revisa nitidez, manchas en el lente, polvo interno o distorsión en bordes."
+        titleRes = R.string.camera_subtest_rear_title,
+        stepHintRes = R.string.camera_subtest_rear_step,
+        guideInstructionRes = R.string.camera_subtest_rear_guide
     ),
     FRONT_CAMERA(
-        title = "Cámara frontal",
-        stepHint = "Paso 2 de 4 • Selfie y cámaras frontales/IR",
-        guideInstruction = "Cambia a frontal y revisa imagen clara. Si el equipo tiene lentes auxiliares/IR o sensores frontales visibles, compruébalos aquí."
+        titleRes = R.string.camera_subtest_front_title,
+        stepHintRes = R.string.camera_subtest_front_step,
+        guideInstructionRes = R.string.camera_subtest_front_guide
     ),
     AUTOFOCUS(
-        title = "Enfoque automático",
-        stepHint = "Paso 3 de 4 • Precisión de enfoque",
-        guideInstruction = "Acerca o aleja el equipo frente a un objeto con texto o textura y verifica que el enfoque responda o mantenga foco fijo nítido."
+        titleRes = R.string.camera_subtest_autofocus_title,
+        stepHintRes = R.string.camera_subtest_autofocus_step,
+        guideInstructionRes = R.string.camera_subtest_autofocus_guide
     ),
     FLASHLIGHT(
-        title = "Flash / Linterna",
-        stepHint = "Paso 4 de 4 • LED trasero",
-        guideInstruction = "Enciende y apaga el flash/linterna y comprueba que el LED ilumine con brillo constante sin parpadeos ni calentamiento anómalo."
+        titleRes = R.string.camera_subtest_flashlight_title,
+        stepHintRes = R.string.camera_subtest_flashlight_step,
+        guideInstructionRes = R.string.camera_subtest_flashlight_guide
     )
 }
 

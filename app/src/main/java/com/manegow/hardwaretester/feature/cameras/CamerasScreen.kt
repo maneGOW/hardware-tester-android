@@ -56,12 +56,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 
@@ -76,6 +78,7 @@ fun CamerasScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val permissionDeniedMessage = stringResource(R.string.cameras_permission_denied)
     var pendingAction by remember { mutableStateOf<PendingCameraStepAction?>(null) }
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
@@ -90,7 +93,7 @@ fun CamerasScreen(
                 }
             }
         } else if (!granted) {
-            viewModel.onPermissionDenied("Permiso de cámara denegado")
+            viewModel.onPermissionDenied(permissionDeniedMessage)
         }
     }
 
@@ -181,12 +184,18 @@ fun CamerasScreenContent(
                 title = {
                     Column {
                         Text(
-                            text = "Cámaras y Flash",
+                            text = stringResource(R.string.cameras_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Paso $stepIndex/$totalSteps • ${state.passedCount} OK • ${state.failedCount} fallas",
+                            text = stringResource(
+                                R.string.cameras_subtitle,
+                                stepIndex,
+                                totalSteps,
+                                state.passedCount,
+                                state.failedCount
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -196,7 +205,7 @@ fun CamerasScreenContent(
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Regresar"
+                            contentDescription = stringResource(R.string.common_back)
                         )
                     }
                 },
@@ -204,7 +213,7 @@ fun CamerasScreenContent(
                     IconButton(onClick = onResetAll) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Reiniciar"
+                            contentDescription = stringResource(R.string.cameras_cd_reset)
                         )
                     }
                 }
@@ -235,7 +244,7 @@ fun CamerasScreenContent(
                         FilterChip(
                             selected = step == activeStep,
                             onClick = { onSelectStep(step) },
-                            label = { Text(step.title) }
+                            label = { Text(stringResource(step.titleRes)) }
                         )
                     }
                 }
@@ -259,7 +268,7 @@ fun CamerasScreenContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = activeStep.title,
+                                text = stringResource(activeStep.titleRes),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.weight(1f)
@@ -268,7 +277,7 @@ fun CamerasScreenContent(
                         }
 
                         Text(
-                            text = activeStep.guideInstruction,
+                            text = stringResource(activeStep.guideInstructionRes),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -310,9 +319,13 @@ fun CamerasScreenContent(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         when (activeStep) {
-                                            CameraSubTestType.FRONT_CAMERA -> "Probar frontal"
-                                            CameraSubTestType.AUTOFOCUS -> "Probar enfoque"
-                                            else -> "Probar trasera"
+                                            CameraSubTestType.FRONT_CAMERA -> stringResource(
+                                                R.string.cameras_action_test_front
+                                            )
+                                            CameraSubTestType.AUTOFOCUS -> stringResource(
+                                                R.string.cameras_action_test_autofocus
+                                            )
+                                            else -> stringResource(R.string.cameras_action_test_rear)
                                         }
                                     )
                                 }
@@ -337,7 +350,13 @@ fun CamerasScreenContent(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(if (state.isTorchOn) "Apagar flash" else "Encender flash")
+                                Text(
+                                    if (state.isTorchOn) {
+                                        stringResource(R.string.cameras_action_flash_off)
+                                    } else {
+                                        stringResource(R.string.cameras_action_flash_on)
+                                    }
+                                )
                             }
                         }
                     }
@@ -361,7 +380,7 @@ fun CamerasScreenContent(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("No funcionó")
+                    Text(stringResource(R.string.common_failed))
                 }
                 Button(
                     onClick = onStepPassed,
@@ -374,7 +393,7 @@ fun CamerasScreenContent(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Funcionó")
+                    Text(stringResource(R.string.common_passed))
                 }
             }
         }
@@ -385,19 +404,19 @@ fun CamerasScreenContent(
 private fun CameraStatusChip(status: CameraSubTestStatus) {
     val (label, container, content, icon) = when (status) {
         CameraSubTestStatus.PASSED -> CameraChipStyle(
-            label = "OK",
+            label = stringResource(R.string.status_ok),
             container = MaterialTheme.colorScheme.primaryContainer,
             content = MaterialTheme.colorScheme.onPrimaryContainer,
             icon = Icons.Rounded.CheckCircle
         )
         CameraSubTestStatus.FAILED -> CameraChipStyle(
-            label = "Falla",
+            label = stringResource(R.string.status_failed),
             container = MaterialTheme.colorScheme.errorContainer,
             content = MaterialTheme.colorScheme.onErrorContainer,
             icon = Icons.Rounded.Error
         )
         CameraSubTestStatus.PENDING -> CameraChipStyle(
-            label = "Pendiente",
+            label = stringResource(R.string.status_pending),
             container = MaterialTheme.colorScheme.surfaceContainerHighest,
             content = MaterialTheme.colorScheme.onSurfaceVariant,
             icon = Icons.Outlined.RadioButtonUnchecked

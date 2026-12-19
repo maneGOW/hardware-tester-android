@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -228,7 +229,7 @@ fun HardwareTesterNavHost(
                             }
                         },
                         icon = { Icon(Icons.Rounded.Build, contentDescription = null) },
-                        label = { Text("Tester") }
+                        label = { Text(stringResource(R.string.nav_tester)) }
                     )
 
                     NavigationBarItem(
@@ -243,7 +244,7 @@ fun HardwareTesterNavHost(
                             }
                         },
                         icon = { Icon(Icons.Rounded.AutoFixHigh, contentDescription = null) },
-                        label = { Text("Solutions") }
+                        label = { Text(stringResource(R.string.nav_solutions)) }
                     )
                 }
             }
@@ -390,8 +391,7 @@ private fun ModulePlaceholderScreen(moduleId: String) {
                 .padding(innerPadding),
             contentAlignment = Alignment.Center
         ) {
-            Text(text = "Módulo en construcción: $moduleId")
-        }
+            Text(text = stringResource(R.string.module_under_construction, moduleId))        }
     }
 }
 

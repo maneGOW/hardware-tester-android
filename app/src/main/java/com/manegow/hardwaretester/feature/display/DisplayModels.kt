@@ -1,34 +1,36 @@
 package com.manegow.hardwaretester.feature.display
 
+import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
+import com.manegow.hardwaretester.R
 
 enum class DisplaySubTestType(
-    val title: String,
-    val instruction: String
+    @StringRes val titleRes: Int,
+    @StringRes val instructionRes: Int
 ) {
     SOLID_COLORS(
-        title = "Colores sólidos y panel",
-        instruction = "Toca la pantalla para recorrer los colores y detectar manchas, líneas o píxeles muertos."
+        titleRes = R.string.display_subtest_solid_colors_title,
+        instructionRes = R.string.display_subtest_solid_colors_instruction
     ),
     TOUCH_GRID(
-        title = "Respuesta táctil",
-        instruction = "Desliza o toca todas las celdas para comprobar que el táctil responde en toda la pantalla."
+        titleRes = R.string.display_subtest_touch_grid_title,
+        instructionRes = R.string.display_subtest_touch_grid_instruction
     ),
     MULTI_TOUCH(
-        title = "Multi-touch",
-        instruction = "Apoya varios dedos a la vez y muévelos para comprobar puntos simultáneos sin pérdida."
+        titleRes = R.string.display_subtest_multi_touch_title,
+        instructionRes = R.string.display_subtest_multi_touch_instruction
     ),
     REFRESH_RATE(
-        title = "Tasa de refresco (Hz / FPS)",
-        instruction = "Observa la tasa de refresco del panel y los FPS reales medidos en cuadro."
+        titleRes = R.string.display_subtest_refresh_rate_title,
+        instructionRes = R.string.display_subtest_refresh_rate_instruction
     ),
     SWEEP_GRADIENT(
-        title = "Barrido de pantalla",
-        instruction = "Revisa el barrido en movimiento y degradado para detectar ghosting, estela o banding."
+        titleRes = R.string.display_subtest_sweep_gradient_title,
+        instructionRes = R.string.display_subtest_sweep_gradient_instruction
     ),
     CHECKERBOARD(
-        title = "Patrón y grises",
-        instruction = "Revisa la cuadrícula de contraste y tonos para detectar uniformidad, banding o artefactos."
+        titleRes = R.string.display_subtest_checkerboard_title,
+        instructionRes = R.string.display_subtest_checkerboard_instruction
     )
 }
 
@@ -39,15 +41,15 @@ enum class SubTestStatus {
 }
 
 enum class SolidColorStep(
-    val label: String,
+    @StringRes val labelRes: Int,
     val color: Color,
     val usesLightForeground: Boolean
 ) {
-    RED("Rojo", Color(0xFFD32F2F), usesLightForeground = true),
-    GREEN("Verde", Color(0xFF2E7D32), usesLightForeground = true),
-    BLUE("Azul", Color(0xFF1565C0), usesLightForeground = true),
-    WHITE("Blanco", Color(0xFFFFFFFF), usesLightForeground = false),
-    BLACK("Negro", Color(0xFF000000), usesLightForeground = true)
+    RED(R.string.display_color_red, Color(0xFFD32F2F), usesLightForeground = true),
+    GREEN(R.string.display_color_green, Color(0xFF2E7D32), usesLightForeground = true),
+    BLUE(R.string.display_color_blue, Color(0xFF1565C0), usesLightForeground = true),
+    WHITE(R.string.display_color_white, Color(0xFFFFFFFF), usesLightForeground = false),
+    BLACK(R.string.display_color_black, Color(0xFF000000), usesLightForeground = true)
 }
 
 data class DisplayTouchConfig(

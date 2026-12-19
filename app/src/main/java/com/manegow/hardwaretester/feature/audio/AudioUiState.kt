@@ -1,5 +1,7 @@
 package com.manegow.hardwaretester.feature.audio
 
+import androidx.annotation.StringRes
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.model.TestStatus
 
 enum class ActiveAudioRunner {
@@ -16,6 +18,14 @@ enum class MicCapturePhase {
     PLAYING
 }
 
+sealed interface AudioDetailText {
+    data object Empty : AudioDetailText
+    data class Resource(
+        @StringRes val resId: Int,
+        val args: List<Any> = emptyList()
+    ) : AudioDetailText
+}
+
 data class AudioUiState(
     val config: AudioConfig = AudioConfig(),
     val activeRunner: ActiveAudioRunner = ActiveAudioRunner.NONE,
@@ -30,44 +40,67 @@ data class AudioUiState(
     val hasListenedToSample: Boolean = false,
     val statusMessage: String? = null,
     val lastRecordedStatus: TestStatus = TestStatus.UNTESTED
-)
- {
+) {
+    val resolvedDetails: Map<AudioSubTestType, AudioDetailText>
+        get() = buildMap {
+            put(
+                AudioSubTestType.SPEAKER,
+                when (speakerResult) {
+                    AudioSubTestStatus.PASSED -> AudioDetailText.Resource(
+                        resId = R.string.audio_detail_speaker_ok,
+                        args = listOf(config.toneFrequencyHz.toInt())
+                    )
+                    AudioSubTestStatus.FAILED -> AudioDetailText.Resource(
+                        resId = R.string.audio_detail_speaker_fail
+                    )
+                    AudioSubTestStatus.PENDING -> AudioDetailText.Resource(
+                        resId = R.string.status_pending
+                    )
+                }
+            )
+            put(
+                AudioSubTestType.EARPIECE,
+                when (earpieceResult) {
+                    AudioSubTestStatus.PASSED -> AudioDetailText.Resource(
+                        resId = R.string.audio_detail_earpiece_ok
+                    )
+                    AudioSubTestStatus.FAILED -> AudioDetailText.Resource(
+                        resId = R.string.audio_detail_earpiece_fail
+                    )
+                    AudioSubTestStatus.PENDING -> AudioDetailText.Resource(
+                        resId = R.string.status_pending
+                    )
+                }
+            )
+            put(
+                AudioSubTestType.MICROPHONE,
+                when (micResult) {
+                    AudioSubTestStatus.PASSED -> AudioDetailText.Resource(
+                        resId = R.string.audio_detail_mic_ok,
+                        args = listOfNotNull(micPeakDb)
+                    )
+                    AudioSubTestStatus.FAILED -> AudioDetailText.Resource(
+                        resId = R.string.audio_detail_mic_fail,
+                        args = listOfNotNull(micPeakDb)
+                    )
+                    AudioSubTestStatus.PENDING -> AudioDetailText.Resource(
+                        resId = R.string.common_unchecked
+                    )
+                }
+            )
+        }
+
     val resolvedItems: List<AudioSubTestItem>
         get() = AudioSubTestType.entries.map { type ->
-            val (status, detail) = when (type) {
-                AudioSubTestType.SPEAKER -> {
-                    val text = when (speakerResult) {
-                        AudioSubTestStatus.PASSED -> "Auto: ruta OK (${config.toneFrequencyHz.toInt()} Hz)"
-                        AudioSubTestStatus.FAILED -> "Auto: falla en salida"
-                        AudioSubTestStatus.PENDING -> "Pendiente de prueba"
-                    }
-                    speakerResult to text
-                }
-
-                AudioSubTestType.EARPIECE -> {
-                    val text = when (earpieceResult) {
-                        AudioSubTestStatus.PASSED -> "Auto: ruta auricular OK"
-                        AudioSubTestStatus.FAILED -> "Auto: falla en auricular"
-                        AudioSubTestStatus.PENDING -> "Pendiente de prueba"
-                    }
-                    earpieceResult to text
-                }
-
-                AudioSubTestType.MICROPHONE -> {
-                    val dbPart = micPeakDb?.let { " • Pico $it dBFS" } ?: ""
-                    val text = when (micResult) {
-                        AudioSubTestStatus.PASSED -> "Auto: señal captada$dbPart"
-                        AudioSubTestStatus.FAILED -> "Auto: señal baja o nula$dbPart"
-                        AudioSubTestStatus.PENDING -> "Sin grabación"
-                    }
-                    micResult to text
-                }
+            val status = when (type) {
+                AudioSubTestType.SPEAKER -> speakerResult
+                AudioSubTestType.EARPIECE -> earpieceResult
+                AudioSubTestType.MICROPHONE -> micResult
             }
-
             AudioSubTestItem(
                 type = type,
                 status = status,
-                detailText = detail
+                detailText = ""
             )
         }
 

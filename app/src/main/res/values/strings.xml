@@ -1,3 +1,484 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Hardware Tester</string>
+    <string name="app_name" translatable="false">Hardware Tester</string>
+    <!-- Common / Shared -->
+    <string name="common_nav_back">Back</string>
+    <string name="common_back">Back</string>
+    <string name="common_retry">Retry</string>
+    <string name="common_test">Test</string>
+    <string name="common_passed">Worked</string>
+    <string name="common_failed">Failed</string>
+    <string name="common_mark_failed">Mark as failed</string>
+    <string name="common_untested">Untested</string>
+    <string name="common_unregistered">Not recorded</string>
+    <string name="common_unchecked">Not checked</string>
+    <string name="common_audio_buffer_unavailable">Audio buffer unavailable</string>
+    <string name="common_duration_seconds">%1$ds</string>
+    <string name="common_duration_minutes">%1$d min</string>
+    <string name="common_sweep_completed">Sweep completed</string>
+    <string name="common_manual_ok">Marked manually: OK</string>
+    <string name="common_manual_failed">Marked manually: Failed</string>
+    <string name="common_pending_module_summary">Test pending</string>
+
+    <string name="pixel_section_mode">Mode</string>
+    <string name="pixel_section_duration">Duration</string>
+
+    <!-- Shared statuses and counters -->
+    <string name="status_ok">OK</string>
+    <string name="status_fail">Fail</string>
+    <string name="status_pending">Pending</string>
+    <string name="status_pending_plural">Pending</string>
+    <string name="status_unavailable">Unavailable</string>
+    <string name="status_idle">Idle</string>
+    <string name="status_running">Running</string>
+    <string name="status_passed">Passed</string>
+    <string name="status_failed">Failed</string>
+    <string name="status_unsupported">Unsupported</string>
+
+    <!-- Bottom navigation -->
+    <string name="nav_tester">Tester</string>
+    <string name="nav_solutions">Solutions</string>
+
+    <!-- Placeholders -->
+    <string name="module_under_construction">Module under construction: %1$s</string>
+
+    <!-- Billing / Purchases -->
+    <string name="billing_purchase_canceled">Purchase canceled.</string>
+    <string name="billing_purchase_failed">Could not complete the purchase.</string>
+    <string name="billing_connecting_play">Connecting to Google Play…</string>
+    <string name="billing_product_unavailable">Product unavailable at this time.</string>
+
+    <!-- Hardware modules -->
+    <string name="module_battery_title">Battery &amp; Charging</string>
+    <string name="module_battery_desc">Voltage, temperature, health, charging status, and current</string>
+
+    <string name="module_display_title">Display &amp; Touch</string>
+    <string name="module_display_desc">Solid colors, dead pixels, brightness, and touch response</string>
+
+    <string name="module_audio_title">Audio &amp; Microphones</string>
+    <string name="module_audio_desc">Earpiece speaker, loudspeaker, microphone, and recording</string>
+
+    <string name="module_sensors_title">Sensors</string>
+    <string name="module_sensors_desc">Accelerometer, gyroscope, proximity, ambient light, and magnetometer</string>
+
+    <string name="module_connectivity_title">Connectivity</string>
+    <string name="module_connectivity_desc">Wi-Fi, Bluetooth, mobile data, and GPS</string>
+
+    <string name="module_cameras_title">Cameras &amp; Flash</string>
+    <string name="module_cameras_desc">Front camera, rear camera, focus, and flashlight</string>
+
+    <!-- Audio Hardware Controller -->
+    <string name="audio_track_init_failed">AudioTrack was not initialized</string>
+    <string name="audio_tone_success">Completed automatically: signal sent and route active.</string>
+    <string name="audio_tone_failed">Automatic failure: no active route or write error.</string>
+    <string name="audio_tone_exception">Exception while playing test tone.</string>
+    <string name="audio_no_recorded_sample">No recorded sample</string>
+
+    <!-- Audio subtests -->
+    <string name="audio_subtest_speaker_title">Main speaker</string>
+    <string name="audio_subtest_speaker_instruction">Play the tone to verify the speaker path and check for distortion.</string>
+
+    <string name="audio_subtest_earpiece_title">Earpiece speaker</string>
+    <string name="audio_subtest_earpiece_instruction">Hold the top speaker near your ear and verify earpiece routing and clarity.</string>
+
+    <string name="audio_subtest_microphone_title">Microphone &amp; capture</string>
+    <string name="audio_subtest_microphone_instruction">Speak or make a sound while recording to validate input level and playback.</string>
+
+    <!-- AudioTestScreen -->
+    <string name="audio_title">Audio &amp; Microphone</string>
+    <string name="audio_session_status">Session status: %1$s</string>
+    <string name="audio_cd_reset">Reset audio tests</string>
+    <string name="audio_cd_close_runner">Close test</string>
+    <string name="audio_summary_title">Output and capture tests</string>
+    <string name="audio_reviewed_count">%1$d / %2$d reviewed</string>
+    <string name="audio_instruction_label">Instruction</string>
+    <string name="audio_playing_tone">Playing tone (%1$ss)…</string>
+    <string name="audio_runner_status">Status: %1$s</string>
+    <string name="audio_tone_frequency">Test tone: %1$d Hz</string>
+    <string name="audio_evaluating_output">Evaluating output…</string>
+    <string name="audio_start_auto_test">Start automatic test</string>
+
+    <!-- AudioTestScreen - Microphone runner -->
+    <string name="audio_mic_idle">Ready to record</string>
+    <string name="audio_mic_recording">Recording and measuring level…</string>
+    <string name="audio_mic_static_warning">Possible static or constant noise</string>
+    <string name="audio_mic_static_body">Listen to the recording before approving to check for hum or static.</string>
+    <string name="audio_mic_ready_ok">Capture ready • OK</string>
+    <string name="audio_mic_ready_low">Capture ready • Low level (min. %1$d dBFS)</string>
+    <string name="audio_mic_ready_play">Sample ready to play</string>
+    <string name="audio_mic_playing">Playing capture…</string>
+    <string name="audio_mic_peak_db">Peak: %1$d dBFS (min. %2$d dBFS)</string>
+    <string name="audio_mic_recording_btn">Recording…</string>
+    <string name="audio_mic_record_btn">Record test</string>
+    <string name="audio_mic_playing_btn">Playing…</string>
+    <string name="audio_mic_play_btn">Listen to recording</string>
+
+    <!-- AudioUiState and ViewModel -->
+    <string name="audio_detail_speaker_ok">Auto: path OK (%1$d Hz)</string>
+    <string name="audio_detail_speaker_fail">Auto: output failure</string>
+    <string name="audio_detail_earpiece_ok">Auto: earpiece path OK</string>
+    <string name="audio_detail_earpiece_fail">Auto: earpiece failure</string>
+    <string name="audio_detail_mic_ok">Auto: signal captured%1$s</string>
+    <string name="audio_detail_mic_fail">Auto: low or no signal%1$s</string>
+    <string name="audio_detail_mic_peak_suffix"> • Peak %1$d dBFS</string>
+    <string name="audio_detail_mic_no_recording">No recording</string>
+    <string name="audio_verifying_output">Verifying path and signal output…</string>
+    <string name="audio_mic_start_failed">Could not start recording. Check microphone permission.</string>
+    <string name="audio_play_sample_failed">Could not play back capture.</string>
+    <string name="audio_summary_passed">Audio and microphone passed (%1$d/%2$d subtests)</string>
+    <string name="audio_summary_failed">Issue detected in audio or microphone</string>
+
+    <!-- Battery -->
+    <string name="battery_status_charging">Charging</string>
+    <string name="battery_status_full">Full</string>
+    <string name="battery_status_discharging">Discharging</string>
+    <string name="battery_status_not_charging">Not charging</string>
+    <string name="battery_status_unknown">Unknown</string>
+    <string name="battery_health_good">Good</string>
+    <string name="battery_health_overheat">Overheat</string>
+    <string name="battery_health_dead">Dead</string>
+    <string name="battery_health_over_voltage">Over voltage</string>
+    <string name="battery_health_cold">Cold</string>
+    <string name="battery_health_unknown">Unknown</string>
+    <string name="battery_screen_title">Battery &amp; Charging</string>
+    <string name="battery_top_subtitle">Test: %1$s • Session: %2$s</string>
+    <string name="battery_cd_refresh">Refresh reading now</string>
+    <string name="battery_error_unsupported_title">Reading unsupported</string>
+    <string name="battery_error_generic_title">Read error</string>
+    <string name="battery_error_read_failed">Could not read battery status.</string>
+    <string name="battery_error_obs_interrupted">Continuous battery reading was interrupted.</string>
+    <string name="battery_error_unsupported_hw">This device does not expose full battery telemetry.</string>
+    <string name="battery_reading_sensors">Reading battery sensors in real time…</string>
+    <string name="battery_usb_unplug_title">Unplug the USB cable</string>
+    <string name="battery_usb_unplug_desc">The device is plugged in. Unplug it to verify disconnection detection and automatic status updates.</string>
+    <string name="battery_usb_plug_title">Plug in the USB cable</string>
+    <string name="battery_usb_plug_desc">The device is not charging. Connect a charger or USB cable to verify charging detection and refresh voltage and temperature.</string>
+    <string name="battery_usb_done_title">USB cycle detected automatically</string>
+    <string name="battery_usb_done_desc">Plug and unplug changes were recorded along with live voltage and temperature readings.</string>
+    <string name="battery_badge_unplug">Unplug</string>
+    <string name="battery_badge_plug">Plug in</string>
+    <string name="battery_action_restart_usb">Repeat automatic USB test</string>
+    <string name="battery_percent_value">%1$d%%</string>
+    <string name="battery_updating_reading">Updating reading…</string>
+    <string name="battery_live_reading">Live automatic reading</string>
+    <string name="battery_voltage_range">Range: %1$s – %2$s</string>
+    <string name="battery_voltage_value">%1$s V</string>
+    <string name="battery_temp_max">Max: %1$s</string>
+    <string name="battery_temp_value">%1$s °C</string>
+    <string name="battery_metric_voltage">Voltage</string>
+    <string name="battery_metric_temperature">Temperature</string>
+    <string name="battery_health_label">Health: %1$s</string>
+
+    <!-- OledBurnInScreen -->
+    <string name="oled_mode_gray_sweep_label">Uniform gray</string>
+    <string name="oled_mode_gray_sweep_detail">Slow gray cycles to ease temporary image retention</string>
+    <string name="oled_mode_shifting_grid_label">Shifting bars</string>
+    <string name="oled_mode_shifting_grid_detail">Moving pattern without harsh flicker for the panel</string>
+    <string name="oled_title">OLED Relief</string>
+    <string name="oled_section_mode">Mode</string>
+    <string name="oled_section_duration">Duration</string>
+    <string name="oled_warning_text">Does not fix permanent burn-in or physical damage. Avoid long sessions at max brightness if the device heats up. Tap the screen to stop.</string>
+    <string name="oled_start_cycle">Start cycle (%1$d min)</string>
+
+    <!-- Camera -->
+    <string name="camera_lens_back">Rear</string>
+    <string name="camera_lens_front">Front / IR</string>
+    <string name="camera_lens_external">External / Aux</string>
+    <string name="camera_lens_generic">Lens</string>
+    <string name="camera_label_format">%1$s #%2$d (ID %3$s)</string>
+    <string name="camera_service_unavailable">Camera service unavailable</string>
+    <string name="camera_flash_unavailable">No flash/flashlight available</string>
+    <string name="camera_preview_front_label">Front camera</string>
+    <string name="camera_preview_back_label">Rear camera</string>
+    <string name="camera_preview_stopped_title">Preview stopped</string>
+    <string name="camera_preview_stopped_desc">Open the corresponding camera to verify image and focus.</string>
+    <string name="camera_preview_error_open">Could not open camera preview</string>
+    <string name="camera_preview_live_badge">Live • %1$s</string>
+    <string name="camera_subtest_rear_title">Rear camera</string>
+    <string name="camera_subtest_rear_step">Step 1 of 4 • Main rear lens</string>
+    <string name="camera_subtest_rear_guide">Inspect the live feed: check sharpness, lens smudges, internal dust, or edge distortion.</string>
+    <string name="camera_subtest_front_title">Front camera</string>
+    <string name="camera_subtest_front_step">Step 2 of 4 • Selfie and front/IR cameras</string>
+    <string name="camera_subtest_front_guide">Switch to front and check for a clear image. If the device has auxiliary/IR lenses or visible front sensors, verify them here.</string>
+    <string name="camera_subtest_autofocus_title">Autofocus</string>
+    <string name="camera_subtest_autofocus_step">Step 3 of 4 • Focus accuracy</string>
+    <string name="camera_subtest_autofocus_guide">Move the device closer to or farther from text or texture and verify focus responds or holds sharp fixed focus.</string>
+    <string name="camera_subtest_flashlight_title">Flash / Flashlight</string>
+    <string name="camera_subtest_flashlight_step">Step 4 of 4 • Rear LED</string>
+    <string name="camera_subtest_flashlight_guide">Toggle the flash/flashlight and confirm steady brightness with no flickering or abnormal heating.</string>
+    <string name="cameras_permission_denied">Camera permission denied</string>
+    <string name="cameras_title">Cameras &amp; Flash</string>
+    <string name="cameras_subtitle">Step %1$d/%2$d • %3$d OK • %4$d failed</string>
+    <string name="cameras_cd_reset">Reset</string>
+    <string name="cameras_action_test_front">Test front</string>
+    <string name="cameras_action_test_autofocus">Test focus</string>
+    <string name="cameras_action_test_rear">Test rear</string>
+    <string name="cameras_action_flash_off">Turn off flash</string>
+    <string name="cameras_action_flash_on">Turn on flash</string>
+    <string name="cameras_action_failed">Did not work</string>
+    <string name="camera_af_supported">Autofocus supported</string>
+    <string name="camera_af_fixed">Fixed focus reported (no AF)</string>
+    <string name="camera_none_reported">No camera reported on device</string>
+    <string name="camera_no_hardware">Device reports no camera hardware</string>
+    <string name="camera_rear_detected">%1$d rear camera(s) detected • Verify image</string>
+    <string name="camera_rear_not_found">Rear camera not found</string>
+    <string name="camera_front_with_aux">%1$d front + %2$d extra lens(es) • Verify image</string>
+    <string name="camera_front_detected">%1$d front camera(s) detected • Verify image</string>
+    <string name="camera_front_not_found">Front camera not found</string>
+    <string name="camera_preview_front_error">Error opening front preview</string>
+    <string name="camera_preview_rear_error">Error opening rear preview</string>
+    <string name="camera_torch_on">Flashlight on (ID %1$s)</string>
+    <string name="camera_torch_off">Flashlight turned off after test (ID %1$s)</string>
+    <string name="camera_torch_error_detail">No flash/flashlight or control error</string>
+    <string name="camera_torch_error_msg">Could not change flash state</string>
+    <string name="camera_summary_passed">Cameras and flash passed (%1$d/%2$d subtests)</string>
+    <string name="camera_summary_failed">Issue detected in cameras or flash</string>
+
+    <!-- SpeakerCleaner -->
+    <string name="cleaner_audiotrack_init_failed">Could not initialize AudioTrack</string>
+    <string name="cleaner_write_samples_failed">Error writing audio samples</string>
+    <string name="cleaner_playback_error">Error during cleaning playback</string>
+    <string name="cleaner_mode_continuous_165_label">165 Hz continuous</string>
+    <string name="cleaner_mode_continuous_165_detail">Steady low-frequency tone to push out moisture</string>
+    <string name="cleaner_mode_pulse_165_label">165 Hz pulse</string>
+    <string name="cleaner_mode_pulse_165_detail">Rhythmic bursts to clear obstructed grilles</string>
+    <string name="cleaner_mode_sweep_100_400_label">100–400 Hz sweep</string>
+    <string name="cleaner_mode_sweep_100_400_detail">Frequency shift for progressive vibration</string>
+    <string name="cleaner_title">Speaker Cleaner</string>
+    <string name="cleaner_stop_cleaning">Stop cleaning</string>
+    <string name="cleaner_start_cleaning">Start cleaning</string>
+    <string name="cleaner_emitting_mode">Emitting: %1$s</string>
+    <string name="cleaner_ready_to_start">Ready to start</string>
+    <string name="cleaner_section_mode">Sound mode</string>
+    <string name="cleaner_section_timer">Timer</string>
+    <string name="cleaner_warning_text">Disconnect headphones, turn volume to max, and point the speaker downward.</string>
+
+    <!-- Connectivity -->
+    <string name="connectivity_wifi_no_hardware">Wi-Fi hardware not reported</string>
+    <string name="connectivity_wifi_connected">Wi-Fi active and connected</string>
+    <string name="connectivity_wifi_enabled_no_net">Wi-Fi on (no associated network)</string>
+    <string name="connectivity_wifi_disabled_detail">Wi-Fi off — turn it on and try again</string>
+    <string name="connectivity_wifi_disabled_msg">Wi-Fi is off; enable it to check the link.</string>
+    <string name="connectivity_bt_no_hardware">Bluetooth hardware not reported</string>
+    <string name="connectivity_bt_permission_detail">BLUETOOTH_CONNECT permission pending</string>
+    <string name="connectivity_bt_permission_msg">Grant Bluetooth permission to inspect the adapter.</string>
+    <string name="connectivity_bt_unavailable">Bluetooth adapter unavailable</string>
+    <string name="connectivity_bt_adapter_ready">Adapter ready</string>
+    <string name="connectivity_bt_active">Bluetooth active (%1$s)</string>
+    <string name="connectivity_bt_disabled_detail">Bluetooth off — turn it on and try again</string>
+    <string name="connectivity_bt_disabled_msg">Bluetooth is off; enable it to check its state.</string>
+    <string name="connectivity_cell_no_hardware">No cellular radio (FEATURE_TELEPHONY)</string>
+    <string name="connectivity_cell_active">Mobile data active</string>
+    <string name="connectivity_cell_inactive_detail">No active cellular connection (check SIM or data)</string>
+    <string name="connectivity_cell_inactive_msg">No active cellular link; check SIM, signal, or mobile data.</string>
+    <string name="connectivity_gps_service_unavailable">Location service unavailable</string>
+    <string name="connectivity_gps_provider_active">GPS enabled and provider active</string>
+    <string name="connectivity_gps_location_available">Location active (GPS available)</string>
+    <string name="connectivity_gps_location_no_hw">Location active (no dedicated GPS receiver)</string>
+    <string name="connectivity_gps_disabled_detail">Location/GPS off — enable it and try again</string>
+    <string name="connectivity_gps_disabled_msg">System location is disabled.</string>
+    <string name="connectivity_subtest_wifi_title">Wi-Fi</string>
+    <string name="connectivity_subtest_wifi_instruction">Verify whether the Wi-Fi adapter is available and whether Wi-Fi is active or connected.</string>
+    <string name="connectivity_subtest_bluetooth_title">Bluetooth</string>
+    <string name="connectivity_subtest_bluetooth_instruction">Check whether Bluetooth hardware exists and the adapter is turned on.</string>
+    <string name="connectivity_subtest_cellular_title">Mobile data</string>
+    <string name="connectivity_subtest_cellular_instruction">Check whether the device supports telephony/mobile data and has an active cellular link.</string>
+    <string name="connectivity_subtest_gps_title">GPS &amp; Location</string>
+    <string name="connectivity_subtest_gps_instruction">Check whether the GPS provider or system location is enabled.</string>
+    <string name="connectivity_title">Connectivity</string>
+    <string name="connectivity_subtitle">State: %1$s • Session: %2$s</string>
+    <string name="connectivity_cd_reset">Reset connectivity tests</string>
+    <string name="connectivity_summary_title">Network and link summary</string>
+    <string name="connectivity_reviewed_count">%1$d / %2$d reviewed</string>
+    <string name="connectivity_scanning">Checking links…</string>
+    <string name="connectivity_check_all">Check all</string>
+    <string name="connectivity_action_override_ok">Mark OK</string>
+    <string name="connectivity_summary_passed">Connectivity passed (%1$d/%2$d subtests, failed: %3$d)</string>
+    <string name="connectivity_summary_failed">Issue detected in connectivity (failed: %1$d/%2$d)</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_reset_dialog_title">Reset diagnostics</string>
+    <string name="dashboard_reset_dialog_body">Results recorded in this session will be cleared and all modules will return to Pending.</string>
+    <string name="dashboard_reset_dialog_confirm">Reset</string>
+    <string name="dashboard_reset_dialog_cancel">Cancel</string>
+    <string name="dashboard_title">Hardware Diagnostics</string>
+    <string name="dashboard_subtitle">Module review</string>
+    <string name="dashboard_cd_settings">Settings and profile</string>
+    <string name="dashboard_cd_reset">Reset diagnostic session</string>
+    <string name="dashboard_modules_header">Modules (%1$d)</string>
+    <string name="dashboard_progress_title">Session progress</string>
+    <string name="dashboard_progress_reviewed">%1$d / %2$d reviewed</string>
+    <string name="dashboard_progress_cd">Diagnostic progress: %1$d of %2$d modules completed</string>
+    <string name="dashboard_test_module">Test %1$s</string>
+    <string name="dashboard_all_modules_done">All modules were reviewed in this session.</string>
+    <string name="dashboard_preview_battery_summary">3.92 V • 31.4 °C • Good health</string>
+    <string name="dashboard_preview_audio_summary">Main microphone not responding</string>
+
+    <!-- Display -->
+    <string name="display_subtest_solid_colors_title">Solid colors &amp; panel</string>
+    <string name="display_subtest_solid_colors_instruction">Tap the screen to cycle colors and spot smudges, lines, or dead pixels.</string>
+    <string name="display_subtest_touch_grid_title">Touch response</string>
+    <string name="display_subtest_touch_grid_instruction">Swipe or tap all cells to verify touch response across the entire screen.</string>
+    <string name="display_subtest_multi_touch_title">Multi-touch</string>
+    <string name="display_subtest_multi_touch_instruction">Place multiple fingers at once and move them to test simultaneous points without drops.</string>
+    <string name="display_subtest_refresh_rate_title">Refresh rate (Hz / FPS)</string>
+    <string name="display_subtest_refresh_rate_instruction">Observe the panel refresh rate and actual measured frame FPS.</string>
+    <string name="display_subtest_sweep_gradient_title">Display sweep</string>
+    <string name="display_subtest_sweep_gradient_instruction">Inspect the motion sweep and gradient to spot ghosting, trails, or banding.</string>
+    <string name="display_subtest_checkerboard_title">Pattern &amp; grays</string>
+    <string name="display_subtest_checkerboard_instruction">Inspect the contrast grid and shades for uniformity, banding, or artifacts.</string>
+    <string name="display_color_red">Red</string>
+    <string name="display_color_green">Green</string>
+    <string name="display_color_blue">Blue</string>
+    <string name="display_color_white">White</string>
+    <string name="display_color_black">Black</string>
+    <string name="display_title">Display &amp; Touch</string>
+    <string name="display_subtitle">State: %1$s • Session: %2$s</string>
+    <string name="display_cd_reset">Reset display tests</string>
+    <string name="display_summary_title">Panel and touch tests</string>
+    <string name="display_solid_finished_exit">Done • Exit</string>
+    <string name="display_solid_next">Next</string>
+    <string name="display_solid_step_label">%1$s (%2$d/%3$d) • %4$s</string>
+    <string name="display_hide_controls">Hide</string>
+    <string name="display_show_controls">Controls</string>
+    <string name="display_exit">Exit</string>
+    <string name="display_runner_done">Done</string>
+    <string name="display_touch_complete">Complete (%1$d/%2$d)</string>
+    <string name="display_touch_progress">Touch: %1$d/%2$d</string>
+    <string name="display_multitouch_status">Active: %1$d • Max: %2$d (min. %3$d)</string>
+    <string name="display_refresh_measuring">Measuring…</string>
+    <string name="display_refresh_hz">%1$d Hz</string>
+    <string name="display_refresh_samples">Frame samples: %1$d</string>
+    <string name="display_sweep_observing">Observing sweep…</string>
+    <string name="display_checkerboard_pattern">Pattern %1$dx%2$d</string>
+    <string name="display_detail_solid_colors">Colors: %1$d/%2$d</string>
+    <string name="display_detail_touch_grid">Cells: %1$d/%2$d</string>
+    <string name="display_detail_multitouch_max">Max fingers: %1$d (min. %2$d)</string>
+    <string name="display_detail_multitouch_none">No touches</string>
+    <string name="display_detail_refresh_hz">Measured: %1$d Hz</string>
+    <string name="display_detail_refresh_none">No measurement</string>
+    <string name="display_detail_checkerboard_inspected">Pattern inspected</string>
+    <string name="display_summary_passed">Display and touch passed (%1$d/%2$d subtests, failed: %3$d)</string>
+    <string name="display_summary_failed">Issue detected in display or touch (failed: %1$d/%2$d)</string>
+    <string name="display_detail_na">N/A</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_welcome_badge">Welcome</string>
+    <string name="onboarding_welcome_title">Welcome to Hardware Tester</string>
+    <string name="onboarding_welcome_description">Check your device’s real condition before buying, selling, or repairing with fast, clear tests.</string>
+    <string name="onboarding_purpose_badge">Why use it?</string>
+    <string name="onboarding_purpose_title">Complete diagnostics in one place</string>
+    <string name="onboarding_purpose_description">Validate battery, touchscreen, sensors, cameras, and audio to catch real issues without guessing.</string>
+    <string name="onboarding_permissions_badge">Permissions</string>
+    <string name="onboarding_permissions_title">Full control over permissions</string>
+    <string name="onboarding_permissions_description">We only ask for camera and microphone when you run those tests. Grant them now or continue without them.</string>
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_back">Back</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_start">Get started</string>
+    <string name="onboarding_highlight_battery">Battery &amp; charging: overall health and behavior</string>
+    <string name="onboarding_highlight_sensors">Sensors &amp; display: gyroscope, touch, and readings</string>
+    <string name="onboarding_highlight_media">Cameras &amp; audio: quick per-module checks</string>
+    <string name="onboarding_permission_camera">Camera</string>
+    <string name="onboarding_permission_mic">Microphone</string>
+    <string name="onboarding_permissions_granted">Permissions granted</string>
+    <string name="onboarding_permissions_request">Grant permissions now</string>
+    <string name="onboarding_permission_active">Active</string>
+    <string name="onboarding_permission_optional">Optional</string>
+
+    <!-- PixelFixer -->
+    <string name="pixel_mode_rgb_strobe_label">RGB cycle</string>
+    <string name="pixel_mode_rgb_strobe_detail">Alternates red, green, blue, and white to unstick pixels</string>
+    <string name="pixel_mode_noise_matrix_label">Fast noise</string>
+    <string name="pixel_mode_noise_matrix_detail">High-frequency random blocks across the panel</string>
+    <string name="pixel_mode_solid_sweep_label">Solid sweep</string>
+    <string name="pixel_mode_solid_sweep_detail">Smooth transitions to spot stuck areas</string>
+    <string name="pixel_title">Pixel Fixer</string>
+    <string name="pixel_warning_text">Only helps with stuck pixels (LCD/IPS). If photosensitivity or epilepsy is a concern, avoid strobe mode. Tap anywhere on the screen to stop.</string>
+    <string name="pixel_start_cycle">Start cycle (%1$ds)</string>
+
+    <!-- Sensors -->
+    <string name="sensor_prompt_gyroscope">Rotate the phone</string>
+    <string name="sensor_prompt_accelerometer">Tilt or shake the phone</string>
+    <string name="sensor_prompt_light">Change light over the sensor</string>
+    <string name="sensor_prompt_proximity">Bring your hand near the top sensor</string>
+    <string name="sensor_runner_cd_back">Back to sensor tests</string>
+    <string name="sensor_runner_cd_restart">Restart reading</string>
+    <string name="sensor_runner_status_completed">Completed (100%)</string>
+    <string name="sensor_runner_heading_passed">%1$s passed!</string>
+    <string name="sensor_runner_heading_failed">%1$s marked as failed</string>
+    <string name="sensor_runner_heading_unavailable">%1$s unavailable</string>
+    <string name="sensor_runner_heading_intro">Let’s test %1$s</string>
+    <string name="sensor_runner_progress_title">Test progress</string>
+    <string name="sensor_runner_progress_percent">%1$d%%</string>
+    <string name="sensor_runner_reading_current">Current reading: %1$s</string>
+    <string name="sensor_runner_reading_waiting">Waiting for sensor signal…</string>
+    <string name="sensor_runner_timeout_hint">Not enough readings yet. Retry the motion or mark as failed if unresponsive.</string>
+    <string name="sensor_runner_auto_passed">Target reached automatically.</string>
+    <string name="sensor_runner_manual_failed">Marked manually as failed.</string>
+    <string name="sensor_runner_done_back">Done • Back to sensors</string>
+    <string name="sensor_runner_back_list">Back to sensor tests</string>
+    <string name="sensor_runner_use_auto">Use auto</string>
+    <string name="sensor_preview_gyro_reading">X: 0.42 • Y: -0.18 • Z: 0.05 rad/s</string>
+    <string name="sensor_preview_gyro_threshold">Rotate the phone to complete the reading</string>
+    <string name="sensor_preview_light_reading">12.0 lx</string>
+    <string name="sensor_preview_light_threshold">Goal: Δ 20 lx (max: 12.0)</string>
+    <string name="sensors_title">Sensor Tests</string>
+    <string name="sensors_subtitle">State: %1$s • Session: %2$s</string>
+    <string name="sensors_cd_reset">Reset sensor tests</string>
+    <string name="sensors_error_read_interrupted">Could not read sensor tests.</string>
+    <string name="sensors_error_unsupported_hardware">This device has no compatible sensors.</string>
+    <string name="sensors_error_timeout">The sensor took longer than expected to respond.</string>
+    <string name="sensors_loading">Starting sensor readings…</string>
+    <string name="sensors_error_title_unsupported">Sensors unsupported</string>
+    <string name="sensors_error_title_read">Sensor read error</string>
+    <string name="sensors_summary_title">Available sensors</string>
+    <string name="sensors_test_sensor">Test %1$s</string>
+    <string name="sensors_all_reviewed">All available sensors have been reviewed.</string>
+    <string name="sensors_summary_counts">Passed: %1$d/%2$d • Failed: %3$d</string>
+    <string name="sensors_summary_passed">Sensors verified</string>
+    <string name="sensors_summary_failed">Sensor issue</string>
+    <string name="sensor_type_accelerometer_title">Accelerometer</string>
+    <string name="sensor_type_accelerometer_instruction">Tilt or gently shake the phone to generate movement on X, Y, or Z.</string>
+    <string name="sensor_type_gyroscope_title">Gyroscope</string>
+    <string name="sensor_type_gyroscope_instruction">Rotate the device on its own axis or move it in an arc to detect rotation.</string>
+    <string name="sensor_type_light_title">Ambient light</string>
+    <string name="sensor_type_light_instruction">Cover the top with your hand or move it near a lamp to change the light level.</string>
+    <string name="sensor_type_proximity_title">Proximity</string>
+    <string name="sensor_type_proximity_instruction">Move your hand toward and away from the top area (near the earpiece).</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_section_ads">Ads &amp; purchases</string>
+    <string name="settings_theme_system_title">Automatic (system)</string>
+    <string name="settings_theme_system_subtitle">Follow the light or dark theme set on your phone</string>
+    <string name="settings_theme_light_title">Light</string>
+    <string name="settings_theme_light_subtitle">Always force light theme in the app</string>
+    <string name="settings_theme_dark_title">Dark</string>
+    <string name="settings_theme_dark_subtitle">Always force dark theme in the app</string>
+    <string name="settings_ads_removed_title">Ads removed</string>
+    <string name="settings_ads_remove_title">Remove ads lifetime</string>
+    <string name="settings_ads_removed_subtitle">Permanent ad removal is active on your account.</string>
+    <string name="settings_ads_offer_subtitle">One-time purchase. Hides banners on the main dashboard and settings with no subscriptions.</string>
+    <string name="settings_ads_benefit_active">Benefit active on your Google Play account</string>
+    <string name="settings_ads_remove_action">Remove ads</string>
+    <string name="settings_ads_restore_action">Restore</string>
+
+    <!-- Solutions -->
+    <string name="solutions_title">Hardware Solutions</string>
+    <string name="solutions_subtitle">Utilities &amp; maintenance</string>
+    <string name="solutions_cd_settings">Settings and profile</string>
+    <string name="solutions_summary_title">Guided maintenance</string>
+    <string name="solutions_summary_body">Run audio routines or full-screen patterns. During panel cycles, tap anywhere to stop.</string>
+    <string name="solutions_header_tools">Tools (%1$d)</string>
+    <string name="solutions_speaker_title">Speaker Cleaner</string>
+    <string name="solutions_speaker_description">Tones and frequency sweeps to clear moisture or dust.</string>
+    <string name="solutions_speaker_badge">Audio</string>
+    <string name="solutions_pixel_title">Pixel Fixer</string>
+    <string name="solutions_pixel_description">Color and noise cycles to try unsticking frozen pixels.</string>
+    <string name="solutions_pixel_badge">LCD / IPS</string>
+    <string name="solutions_oled_title">OLED Relief</string>
+    <string name="solutions_oled_description">Soft gray patterns and bars to ease temporary retention.</string>
+    <string name="solutions_oled_badge">OLED</string>
 </resources>

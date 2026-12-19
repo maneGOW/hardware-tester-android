@@ -1,24 +1,27 @@
 package com.manegow.hardwaretester.feature.connectivity
 
+import androidx.annotation.StringRes
+import com.manegow.hardwaretester.R
+
 enum class ConnectivitySubTestType(
-    val title: String,
-    val instruction: String
+    @StringRes val titleRes: Int,
+    @StringRes val instructionRes: Int
 ) {
     WIFI(
-        title = "Wi-Fi",
-        instruction = "Verifica si el adaptador Wi-Fi está disponible y si hay Wi-Fi activo o conectado."
+        titleRes = R.string.connectivity_subtest_wifi_title,
+        instructionRes = R.string.connectivity_subtest_wifi_instruction
     ),
     BLUETOOTH(
-        title = "Bluetooth",
-        instruction = "Comprueba si el hardware Bluetooth existe y si el adaptador está encendido."
+        titleRes = R.string.connectivity_subtest_bluetooth_title,
+        instructionRes = R.string.connectivity_subtest_bluetooth_instruction
     ),
     CELLULAR(
-        title = "Datos móviles",
-        instruction = "Revisa si el dispositivo cuenta con telefonía/datos móviles y si hay conexión celular activa."
+        titleRes = R.string.connectivity_subtest_cellular_title,
+        instructionRes = R.string.connectivity_subtest_cellular_instruction
     ),
     GPS(
-        title = "GPS y Ubicación",
-        instruction = "Comprueba si el proveedor GPS o la ubicación del sistema están habilitados."
+        titleRes = R.string.connectivity_subtest_gps_title,
+        instructionRes = R.string.connectivity_subtest_gps_instruction
     )
 }
 

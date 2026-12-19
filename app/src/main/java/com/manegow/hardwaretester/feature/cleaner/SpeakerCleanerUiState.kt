@@ -1,5 +1,6 @@
 package com.manegow.hardwaretester.feature.cleaner
 
+import android.annotation.SuppressLint
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlin.time.Duration.Companion.milliseconds
 
 data class SpeakerCleanerUiState(
     val selectedMode: SpeakerCleanMode = SpeakerCleanMode.PULSE_165_HZ,
@@ -69,7 +71,7 @@ class SpeakerCleanerViewModel @Inject constructor(
         countdownJob = viewModelScope.launch {
             var remaining = duration
             while (remaining > 0) {
-                delay(1_000L)
+                delay(1_000L.milliseconds)
                 remaining -= 1
                 _uiState.update { it.copy(remainingSeconds = remaining) }
             }
@@ -98,6 +100,7 @@ class SpeakerCleanerViewModel @Inject constructor(
         }
     }
 
+    @SuppressLint("EmptySuperCall")
     override fun onCleared() {
         countdownJob?.cancel()
         countdownJob = null
