@@ -6,10 +6,8 @@ import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.feature.dashboard.DashboardViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -26,13 +24,11 @@ class DashboardViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
     private lateinit var repository: DiagnosticSessionRepository
-    private lateinit var viewModel: DashboardViewModel
 
     @Before
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         repository = DiagnosticSessionRepository()
-        viewModel = DashboardViewModel(repository)
     }
 
     @After
@@ -42,9 +38,8 @@ class DashboardViewModelTest {
 
     @Test
     fun `estado inicial refleja todos los modulos en UNTESTED`() = runTest(dispatcher) {
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            viewModel.uiState.collect()
-        }
+        val viewModel = DashboardViewModel(repository)
+        val collectJob = launch { viewModel.uiState.collect {} }
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
@@ -53,14 +48,16 @@ class DashboardViewModelTest {
         assertEquals(0, state.failedCount)
         assertEquals(HardwareModule.entries.size, state.untestedCount)
         assertEquals(HardwareModule.entries, state.items.map { it.module })
+
+        collectJob.cancel()
     }
 
     @Test
     fun `actualizaciones en repositorio recalculan contadores y resumenes en uiState`() =
         runTest(dispatcher) {
-            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-                viewModel.uiState.collect()
-            }
+            val viewModel = DashboardViewModel(repository)
+            val collectJob = launch { viewModel.uiState.collect {} }
+            advanceUntilIdle()
 
             repository.updateStatus(
                 module = HardwareModule.CAMERAS,
@@ -86,14 +83,16 @@ class DashboardViewModelTest {
             val connectivityItem = state.items.first { it.module == HardwareModule.CONNECTIVITY }
             assertEquals(TestStatus.FAILED, connectivityItem.status)
             assertEquals("Falla detectada en conectividad (fallas: 1/4)", connectivityItem.summary)
+
+            collectJob.cancel()
         }
 
     @Test
     fun `resetSession limpia resultados y devuelve contadores a estado inicial`() =
         runTest(dispatcher) {
-            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-                viewModel.uiState.collect()
-            }
+            val viewModel = DashboardViewModel(repository)
+            val collectJob = launch { viewModel.uiState.collect {} }
+            advanceUntilIdle()
 
             repository.updateStatus(
                 module = HardwareModule.CAMERAS,
@@ -111,10 +110,13 @@ class DashboardViewModelTest {
             assertEquals(0, state.failedCount)
             assertEquals(HardwareModule.entries.size, state.untestedCount)
             assertTrueAllUntested(state.items.map { it.status })
+
+            collectJob.cancel()
         }
 
     @Test
     fun `findModuleById resuelve modulo valido y devuelve null para id desconocido`() {
+        val viewModel = DashboardViewModel(repository)
         val firstModule = HardwareModule.entries.first()
         val resolved = viewModel.findModuleById(firstModule.id)
 

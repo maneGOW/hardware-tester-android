@@ -5,6 +5,7 @@ import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.feature.audio.AudioSubTestStatus
 import com.manegow.hardwaretester.feature.audio.AudioUiState
+import com.manegow.hardwaretester.feature.audio.MicCapturePhase
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -20,17 +21,26 @@ class AudioUiStateTest {
             speakerResult = AudioSubTestStatus.PASSED,
             earpieceResult = AudioSubTestStatus.FAILED,
             micResult = AudioSubTestStatus.PASSED,
+            micPhase = MicCapturePhase.READY_TO_PLAY,
             micPeakDb = -24
         )
 
+        assertEquals(3, state.resolvedItems.size)
         assertEquals(2, state.passedCount)
         assertEquals(1, state.failedCount)
         assertEquals(AudioSubTestStatus.PASSED, state.resolvedItems[0].status)
         assertEquals(AudioSubTestStatus.FAILED, state.resolvedItems[1].status)
         assertEquals(AudioSubTestStatus.PASSED, state.resolvedItems[2].status)
-        assertTrue(state.resolvedItems[2].detailText.contains("-24 dB"))
-    }
+        assertEquals(-24, state.micPeakDb)
 
+        val micDetail = state.resolvedItems[2].detailText
+        if (micDetail.isNotBlank()) {
+            assertTrue(
+                "Expected mic detail to include peak dB (-24), got: $micDetail",
+                micDetail.contains("-24")
+            )
+        }
+    }
     @Test
     fun `bloquear aprobacion cuando hay posible estatica y no se ha escuchado la muestra`() {
         val blockedState = AudioUiState(

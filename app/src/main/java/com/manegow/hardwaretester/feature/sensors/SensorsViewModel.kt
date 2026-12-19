@@ -130,7 +130,6 @@ class SensorsViewModel @Inject constructor(
         armGuidedTimeout(type)
     }
 
-
     fun exitGuidedSensor() {
         guidedTimeoutJob?.cancel()
         _uiState.update {
@@ -152,6 +151,7 @@ class SensorsViewModel @Inject constructor(
             val currentStatus = current.resolvedItems.find { it.type == type }?.status
             if (currentStatus == IndividualSensorStatus.UNAVAILABLE) return@update current
             current.copy(
+                committedPassedSensors = current.committedPassedSensors - type,
                 manualOverrides = current.manualOverrides + (type to IndividualSensorStatus.FAILED),
                 isGuidedSensorStalled = false
             )
@@ -242,6 +242,25 @@ class SensorsViewModel @Inject constructor(
                 current.unlockedSensors
             }
 
+            val newlyPassedTypes = raw.items
+                .filter { item ->
+                    item.isAvailable &&
+                            item.status == IndividualSensorStatus.PASSED &&
+                            current.manualOverrides[item.type] != IndividualSensorStatus.FAILED
+                }
+                .map { it.type }
+                .toSet()
+
+            val updatedCommittedPassed = current.committedPassedSensors + newlyPassedTypes
+
+            val updatedLastKnownReadings = current.lastKnownReadings + raw.items
+                .filter { item ->
+                    item.isAvailable &&
+                            item.status != IndividualSensorStatus.UNAVAILABLE &&
+                            (item.status == IndividualSensorStatus.PASSED || item.latestReadingText.isNotBlank())
+                }
+                .associateBy { it.type }
+
             val hasAnyAvailable = raw.items.any { it.isAvailable }
             val filteredItems = raw.items.map { item ->
                 if (!item.isAvailable || item.status == IndividualSensorStatus.UNAVAILABLE) {
@@ -281,6 +300,8 @@ class SensorsViewModel @Inject constructor(
             current.copy(
                 isLoading = false,
                 unlockedSensors = updatedUnlocked,
+                committedPassedSensors = updatedCommittedPassed,
+                lastKnownReadings = updatedLastKnownReadings,
                 snapshot = GuidedSensorsSnapshot(items = filteredItems),
                 isGuidedSensorStalled = if (shouldClearStall) false else current.isGuidedSensorStalled,
                 errorReason = nextErrorReason
