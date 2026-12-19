@@ -1,39 +1,41 @@
 package com.manegow.hardwaretester.core.model
 
+import androidx.annotation.StringRes
+import com.manegow.hardwaretester.R
+
 enum class HardwareModule(
     val id: String,
-    val title: String,
-    val description: String
+    @StringRes val titleRes: Int,
+    @StringRes val descriptionRes: Int
 ) {
     BATTERY(
         id = "battery",
-        title = "Batería y Carga",
-        description = "Voltaje, temperatura, salud, estado de carga y corriente"
+        titleRes = R.string.module_battery_title,
+        descriptionRes = R.string.module_battery_desc
     ),
     DISPLAY(
         id = "display",
-        title = "Pantalla y Táctil",
-        description = "Colores sólidos, píxeles muertos, brillo y respuesta táctil"
+        titleRes = R.string.module_display_title,
+        descriptionRes = R.string.module_display_desc
     ),
     AUDIO(
         id = "audio",
-        title = "Audio y Micrófonos",
-        description = "Bocina auricular, altavoz multimedia, micrófono y grabación"
+        titleRes = R.string.module_audio_title,
+        descriptionRes = R.string.module_audio_desc
     ),
     SENSORS(
         id = "sensors",
-        title = "Sensores",
-        description = "Acelerómetro, giroscopio, proximidad, luz ambiental y magnetómetro"
+        titleRes = R.string.module_sensors_title,
+        descriptionRes = R.string.module_sensors_desc
     ),
     CONNECTIVITY(
         id = "connectivity",
-        title = "Conectividad",
-        description = "Wi-Fi, Bluetooth, datos móviles y GPS"
+        titleRes = R.string.module_connectivity_title,
+        descriptionRes = R.string.module_connectivity_desc
     ),
     CAMERAS(
         id = "cameras",
-        title = "Cámaras y Flash",
-        description = "Cámara frontal, trasera, enfoque y linterna"
+        titleRes = R.string.module_cameras_title,
+        descriptionRes = R.string.module_cameras_desc
     )
-
 }

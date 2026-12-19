@@ -37,9 +37,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.ads.AdPlacementPolicy
 import com.manegow.hardwaretester.core.ads.AdScreenSlot
 import com.manegow.hardwaretester.core.ads.AdsManager
@@ -68,12 +70,12 @@ fun SettingsScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("Ajustes") },
+                title = { Text(stringResource(R.string.settings_title)) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Volver"
+                            contentDescription = stringResource(R.string.common_back)
                         )
                     }
                 }
@@ -98,7 +100,7 @@ fun SettingsScreen(
         ) {
             item {
                 Text(
-                    text = "Apariencia",
+                    text = stringResource(R.string.settings_section_appearance),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
@@ -114,22 +116,22 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         ThemeOptionRow(
-                            title = "Automático (sistema)",
-                            subtitle = "Sigue el tema claro u oscuro configurado en el teléfono",
+                            title = stringResource(R.string.settings_theme_system_title),
+                            subtitle = stringResource(R.string.settings_theme_system_subtitle),
                             icon = Icons.Rounded.PhoneAndroid,
                             selected = selectedThemeMode == ThemeMode.SYSTEM,
                             onClick = { onSelectThemeMode(ThemeMode.SYSTEM) }
                         )
                         ThemeOptionRow(
-                            title = "Claro",
-                            subtitle = "Fuerza siempre el tema claro en la aplicación",
+                            title = stringResource(R.string.settings_theme_light_title),
+                            subtitle = stringResource(R.string.settings_theme_light_subtitle),
                             icon = Icons.Rounded.LightMode,
                             selected = selectedThemeMode == ThemeMode.LIGHT,
                             onClick = { onSelectThemeMode(ThemeMode.LIGHT) }
                         )
                         ThemeOptionRow(
-                            title = "Oscuro",
-                            subtitle = "Fuerza siempre el tema oscuro en la aplicación",
+                            title = stringResource(R.string.settings_theme_dark_title),
+                            subtitle = stringResource(R.string.settings_theme_dark_subtitle),
                             icon = Icons.Rounded.DarkMode,
                             selected = selectedThemeMode == ThemeMode.DARK,
                             onClick = { onSelectThemeMode(ThemeMode.DARK) }
@@ -140,7 +142,7 @@ fun SettingsScreen(
 
             item {
                 Text(
-                    text = "Anuncios y compras",
+                    text = stringResource(R.string.settings_section_ads),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
@@ -188,15 +190,19 @@ private fun RemoveAdsCard(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (adsRemoved) "Anuncios eliminados" else "Quitar anuncios de por vida",
+                        text = if (adsRemoved) {
+                            stringResource(R.string.settings_ads_removed_title)
+                        } else {
+                            stringResource(R.string.settings_ads_remove_title)
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = if (adsRemoved) {
-                            "Tu cuenta tiene activa la eliminación permanente de anuncios en la app."
+                            stringResource(R.string.settings_ads_removed_subtitle)
                         } else {
-                            "Pago único. Oculta los banners en el panel principal y ajustes sin suscripciones."
+                            stringResource(R.string.settings_ads_removed_subtitle)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -211,7 +217,7 @@ private fun RemoveAdsCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Beneficio activo en tu cuenta de Google Play",
+                        text = stringResource(R.string.settings_ads_benefit_active),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
@@ -226,7 +232,7 @@ private fun RemoveAdsCard(
                         onClick = onRemoveAdsClick,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Quitar anuncios")
+                        Text(stringResource(R.string.settings_ads_remove_action))
                     }
                     OutlinedButton(
                         onClick = onRestorePurchasesClick
@@ -237,7 +243,7 @@ private fun RemoveAdsCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Restaurar")
+                        Text(stringResource(R.string.settings_ads_restore_action))
                     }
                 }
             }

@@ -56,6 +56,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -63,8 +64,11 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
+import java.util.Locale
+import androidx.compose.ui.platform.LocalLocale
 
 @Composable
 fun AudioTestScreen(
@@ -133,8 +137,8 @@ fun AudioTestContent(
     when (state.activeRunner) {
         ActiveAudioRunner.SPEAKER -> {
             OutputAutoRunnerContent(
-                title = AudioSubTestType.SPEAKER.title,
-                instruction = AudioSubTestType.SPEAKER.instruction,
+                title = stringResource(AudioSubTestType.SPEAKER.titleRes),
+                instruction = stringResource(AudioSubTestType.SPEAKER.instructionRes),
                 icon = Icons.Outlined.Speaker,
                 frequencyHz = state.config.toneFrequencyHz.toInt(),
                 durationSec = (state.config.autoToneDurationMs / 1000.0),
@@ -152,8 +156,8 @@ fun AudioTestContent(
 
         ActiveAudioRunner.EARPIECE -> {
             OutputAutoRunnerContent(
-                title = AudioSubTestType.EARPIECE.title,
-                instruction = AudioSubTestType.EARPIECE.instruction,
+                title = stringResource(AudioSubTestType.EARPIECE.titleRes),
+                instruction = stringResource(AudioSubTestType.EARPIECE.instructionRes),
                 icon = Icons.Outlined.Hearing,
                 frequencyHz = state.config.toneFrequencyHz.toInt(),
                 durationSec = (state.config.autoToneDurationMs / 1000.0),
@@ -191,15 +195,16 @@ fun AudioTestContent(
         ActiveAudioRunner.NONE -> Unit
     }
 
+    val context = LocalContext.current
     val totalItems = state.resolvedItems.size.coerceAtLeast(1)
     val reviewedCount = state.resolvedItems.count { it.status != AudioSubTestStatus.PENDING }
     val pendingCount = (state.resolvedItems.size - reviewedCount).coerceAtLeast(0)
     val progress = reviewedCount.toFloat() / totalItems.toFloat()
 
     val moduleStatusLabel = when (state.lastRecordedStatus) {
-        TestStatus.UNTESTED -> "Sin registrar"
-        TestStatus.PASSED -> "Aprobado"
-        TestStatus.FAILED -> "Con falla"
+        TestStatus.UNTESTED -> stringResource(R.string.common_unregistered)
+        TestStatus.PASSED -> stringResource(R.string.status_passed)
+        TestStatus.FAILED -> stringResource(R.string.status_failed)
     }
 
     Scaffold(
@@ -214,12 +219,12 @@ fun AudioTestContent(
                 title = {
                     Column {
                         Text(
-                            text = "Audio y Micrófono",
+                            text = stringResource(R.string.audio_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Estado en sesión: $moduleStatusLabel",
+                            text = stringResource(R.string.audio_session_status, moduleStatusLabel),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -229,7 +234,7 @@ fun AudioTestContent(
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Regresar"
+                            contentDescription = stringResource(R.string.common_back)
                         )
                     }
                 },
@@ -237,7 +242,7 @@ fun AudioTestContent(
                     IconButton(onClick = onResetAllTests) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Reiniciar pruebas de audio"
+                            contentDescription = stringResource(R.string.audio_cd_reset)
                         )
                     }
                 }
@@ -276,12 +281,16 @@ fun AudioTestContent(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Pruebas de salida y captura",
+                                    text = stringResource(R.string.audio_summary_title),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "$reviewedCount / ${state.resolvedItems.size} revisadas",
+                                    text = stringResource(
+                                        R.string.audio_reviewed_count,
+                                        reviewedCount,
+                                        state.resolvedItems.size
+                                    ),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -300,21 +309,21 @@ fun AudioTestContent(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 AudioCounterPill(
-                                    label = "OK",
+                                    label = stringResource(R.string.status_ok),
                                     count = state.passedCount,
                                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.weight(1f)
                                 )
                                 AudioCounterPill(
-                                    label = "Falla",
+                                    label = stringResource(R.string.status_fail),
                                     count = state.failedCount,
                                     containerColor = MaterialTheme.colorScheme.errorContainer,
                                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                                     modifier = Modifier.weight(1f)
                                 )
                                 AudioCounterPill(
-                                    label = "Pendientes",
+                                    label = stringResource(R.string.status_pending),
                                     count = pendingCount,
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -328,26 +337,33 @@ fun AudioTestContent(
                 items(state.resolvedItems, key = { it.type.name }) { item ->
                     val (statusLabel, badgeContainer, badgeContent, statusIcon) = when (item.status) {
                         AudioSubTestStatus.PASSED -> AudioBadgeStyle(
-                            label = "OK",
+                            label = stringResource(R.string.status_ok),
                             container = MaterialTheme.colorScheme.primaryContainer,
                             content = MaterialTheme.colorScheme.onPrimaryContainer,
                             icon = Icons.Rounded.CheckCircle
                         )
                         AudioSubTestStatus.FAILED -> AudioBadgeStyle(
-                            label = "Falla",
+                            label = stringResource(R.string.status_fail),
                             container = MaterialTheme.colorScheme.errorContainer,
                             content = MaterialTheme.colorScheme.onErrorContainer,
                             icon = Icons.Rounded.Error
                         )
                         AudioSubTestStatus.PENDING -> AudioBadgeStyle(
-                            label = "Pendiente",
+                            label = stringResource(R.string.status_pending),
                             container = MaterialTheme.colorScheme.surfaceContainerHighest,
                             content = MaterialTheme.colorScheme.onSurfaceVariant,
                             icon = Icons.Outlined.RadioButtonUnchecked
                         )
                     }
 
-                    val cleanDetail = item.detailText.trim().takeIf {
+                    val resolvedDetail = when (val detail = state.resolvedDetails[item.type]) {
+                        is AudioDetailText.Resource -> {
+                            if (detail.args.isEmpty()) stringResource(detail.resId)
+                            else stringResource(detail.resId, *detail.args.toTypedArray())
+                        }
+                        AudioDetailText.Empty, null -> item.detailText
+                    }
+                    val cleanDetail = resolvedDetail.trim().takeIf {
                         item.status != AudioSubTestStatus.PENDING && it.isNotEmpty()
                     }
 
@@ -386,7 +402,7 @@ fun AudioTestContent(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    text = item.type.title,
+                                    text = stringResource(item.type.titleRes),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -444,7 +460,7 @@ fun AudioTestContent(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Probar")
+                                Text(stringResource(R.string.common_test))
                             }
                         }
                     }
@@ -468,7 +484,7 @@ fun AudioTestContent(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Con falla")
+                    Text(stringResource(R.string.common_failed))
                 }
                 Button(
                     onClick = onMarkModulePassed,
@@ -481,7 +497,7 @@ fun AudioTestContent(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Funcionó")
+                    Text(stringResource(R.string.common_passed))
                 }
             }
         }
@@ -555,10 +571,11 @@ private fun OutputAutoRunnerContent(
     modifier: Modifier = Modifier
 ) {
     val resultLabel = when (result) {
-        AudioSubTestStatus.PASSED -> "OK"
-        AudioSubTestStatus.FAILED -> "Falla"
-        AudioSubTestStatus.PENDING -> "Pendiente"
+        AudioSubTestStatus.PASSED -> stringResource(R.string.status_ok)
+        AudioSubTestStatus.FAILED -> stringResource(R.string.status_fail)
+        AudioSubTestStatus.PENDING -> stringResource(R.string.status_pending)
     }
+    val formattedDuration = String.format(LocalLocale.current.platformLocale, "%.1f", durationSec)
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -574,7 +591,7 @@ private fun OutputAutoRunnerContent(
                     IconButton(onClick = onClose) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Cerrar prueba"
+                            contentDescription = stringResource(R.string.common_back)
                         )
                     }
                 }
@@ -619,7 +636,7 @@ private fun OutputAutoRunnerContent(
                                 }
                             }
                             Text(
-                                text = "Instrucción",
+                                text = stringResource(R.string.audio_instruction_label),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -652,15 +669,18 @@ private fun OutputAutoRunnerContent(
                         ) {
                             Text(
                                 text = if (isPlaying) {
-                                    "Reproduciendo tono (${durationSec}s)..."
+                                    stringResource(R.string.audio_playing_tone, formattedDuration)
                                 } else {
-                                    "Estado: $resultLabel"
+                                    stringResource(R.string.audio_runner_status, resultLabel)
                                 },
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = diagnosticNote ?: "Tono de prueba: $frequencyHz Hz",
+                                text = diagnosticNote ?: stringResource(
+                                    R.string.audio_tone_frequency,
+                                    frequencyHz
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -686,7 +706,13 @@ private fun OutputAutoRunnerContent(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (isPlaying) "Evaluando salida..." else "Iniciar prueba automática")
+                    Text(
+                        if (isPlaying) {
+                            stringResource(R.string.audio_evaluating_output)
+                        } else {
+                            stringResource(R.string.audio_start_auto_test)
+                        }
+                    )
                 }
             }
 
@@ -699,14 +725,14 @@ private fun OutputAutoRunnerContent(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Con falla")
+                    Text(stringResource(R.string.common_failed))
                 }
                 Button(
                     onClick = onMarkPassed,
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Funcionó")
+                    Text(stringResource(R.string.common_passed))
                 }
             }
         }
@@ -731,15 +757,18 @@ private fun MicrophoneAutoRunnerContent(
     modifier: Modifier = Modifier
 ) {
     val phaseLabel = when (phase) {
-        MicCapturePhase.IDLE -> "Listo para grabar"
-        MicCapturePhase.RECORDING -> "Grabando y midiendo nivel..."
+        MicCapturePhase.IDLE -> stringResource(R.string.audio_mic_idle)
+        MicCapturePhase.RECORDING -> stringResource(R.string.audio_mic_recording)
         MicCapturePhase.READY_TO_PLAY -> when {
-            possibleStaticDetected -> "Posible estática o ruido constante"
-            result == AudioSubTestStatus.PASSED -> "Captura lista • OK"
-            result == AudioSubTestStatus.FAILED -> "Captura lista • Bajo nivel (mín. $minPeakDb dBFS)"
-            else -> "Muestra lista para escuchar"
+            possibleStaticDetected -> stringResource(R.string.audio_mic_static_warning)
+            result == AudioSubTestStatus.PASSED -> stringResource(R.string.audio_mic_ready_ok)
+            result == AudioSubTestStatus.FAILED -> stringResource(
+                R.string.audio_mic_ready_low,
+                minPeakDb
+            )
+            else -> stringResource(R.string.audio_mic_ready_play)
         }
-        MicCapturePhase.PLAYING -> "Reproduciendo captura..."
+        MicCapturePhase.PLAYING -> stringResource(R.string.audio_mic_playing)
     }
 
     val canApprove = !possibleStaticDetected || hasListenedToSample
@@ -753,12 +782,17 @@ private fun MicrophoneAutoRunnerContent(
                     containerColor = MaterialTheme.colorScheme.surface,
                     titleContentColor = MaterialTheme.colorScheme.onSurface
                 ),
-                title = { Text(AudioSubTestType.MICROPHONE.title, fontWeight = FontWeight.SemiBold) },
+                title = {
+                    Text(
+                        stringResource(AudioSubTestType.MICROPHONE.titleRes),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onClose) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Cerrar prueba"
+                            contentDescription = stringResource(R.string.common_back)
                         )
                     }
                 }
@@ -781,7 +815,7 @@ private fun MicrophoneAutoRunnerContent(
                     )
                 ) {
                     Text(
-                        text = AudioSubTestType.MICROPHONE.instruction,
+                        text = stringResource(AudioSubTestType.MICROPHONE.instructionRes),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)
@@ -809,13 +843,13 @@ private fun MicrophoneAutoRunnerContent(
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = "Posible estática o ruido constante",
+                                    text = stringResource(R.string.audio_mic_static_warning),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onErrorContainer
                                 )
                                 Text(
-                                    text = "Escucha la grabación antes de aprobar para verificar si hay zumbido o estática.",
+                                    text = stringResource(R.string.audio_mic_static_body),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onErrorContainer
                                 )
@@ -842,7 +876,11 @@ private fun MicrophoneAutoRunnerContent(
                         )
                         peakDb?.let { db ->
                             Text(
-                                text = "Pico máximo: $db dBFS (mín. $minPeakDb dBFS)",
+                                text = stringResource(
+                                    R.string.audio_mic_peak_db,
+                                    db,
+                                    minPeakDb
+                                ),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -869,7 +907,13 @@ private fun MicrophoneAutoRunnerContent(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (phase == MicCapturePhase.RECORDING) "Grabando..." else "Grabar prueba")
+                    Text(
+                        if (phase == MicCapturePhase.RECORDING) {
+                            stringResource(R.string.audio_mic_recording_btn)
+                        } else {
+                            stringResource(R.string.audio_mic_record_btn)
+                        }
+                    )
                 }
 
                 OutlinedButton(
@@ -884,7 +928,13 @@ private fun MicrophoneAutoRunnerContent(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(if (phase == MicCapturePhase.PLAYING) "Reproduciendo..." else "Escuchar grabación")
+                    Text(
+                        if (phase == MicCapturePhase.PLAYING) {
+                            stringResource(R.string.audio_mic_playing_btn)
+                        } else {
+                            stringResource(R.string.audio_mic_play_btn)
+                        }
+                    )
                 }
             }
 
@@ -897,7 +947,7 @@ private fun MicrophoneAutoRunnerContent(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Con falla")
+                    Text(stringResource(R.string.common_failed))
                 }
                 Button(
                     onClick = onMarkPassed,
@@ -905,7 +955,7 @@ private fun MicrophoneAutoRunnerContent(
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Funcionó")
+                    Text(stringResource(R.string.common_passed))
                 }
             }
         }
@@ -938,8 +988,8 @@ private fun AudioSelectorInitialPreview() {
 private fun OutputAutoRunnerPreview() {
     HardwareTesterTheme {
         OutputAutoRunnerContent(
-            title = AudioSubTestType.SPEAKER.title,
-            instruction = AudioSubTestType.SPEAKER.instruction,
+            title = stringResource(AudioSubTestType.SPEAKER.titleRes),
+            instruction = stringResource(AudioSubTestType.SPEAKER.instructionRes),
             icon = Icons.Outlined.Speaker,
             frequencyHz = 1000,
             durationSec = 2.0,

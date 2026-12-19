@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CameraMetadata
+import com.manegow.hardwaretester.R
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 
@@ -45,15 +46,15 @@ class AndroidCameraHardwareController @Inject constructor(
             val supportsAf = afModes.any { mode -> mode != CameraMetadata.CONTROL_AF_MODE_OFF }
 
             val baseLabel = when (facing) {
-                CameraCharacteristics.LENS_FACING_BACK -> "Trasera"
-                CameraCharacteristics.LENS_FACING_FRONT -> "Frontal / IR"
-                CameraCharacteristics.LENS_FACING_EXTERNAL -> "Externa / Aux"
-                else -> "Lente"
+                CameraCharacteristics.LENS_FACING_BACK -> context.getString(R.string.camera_lens_back)
+                CameraCharacteristics.LENS_FACING_FRONT -> context.getString(R.string.camera_lens_front)
+                CameraCharacteristics.LENS_FACING_EXTERNAL -> context.getString(R.string.camera_lens_external)
+                else -> context.getString(R.string.camera_lens_generic)
             }
 
             DetectedCameraInfo(
                 id = id,
-                label = "$baseLabel #$index (ID $id)",
+                label = context.getString(R.string.camera_label_format, baseLabel, index, id),
                 lensFacing = facing,
                 hasFlash = hasFlash,
                 supportsAutofocus = supportsAf
@@ -82,9 +83,13 @@ class AndroidCameraHardwareController @Inject constructor(
 
     override fun setFlashlightEnabled(enabled: Boolean): Result<String> {
         val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
-            ?: return Result.failure(IllegalStateException("Servicio de cámara no disponible"))
+            ?: return Result.failure(
+                IllegalStateException(context.getString(R.string.camera_service_unavailable))
+            )
         val flashId = inspectCameras().flashCameraId
-            ?: return Result.failure(IllegalStateException("Sin flash/linterna disponible"))
+            ?: return Result.failure(
+                IllegalStateException(context.getString(R.string.camera_flash_unavailable))
+            )
 
         return runCatching {
             cameraManager.setTorchMode(flashId, enabled)

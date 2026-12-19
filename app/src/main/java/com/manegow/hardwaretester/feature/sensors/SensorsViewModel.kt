@@ -2,9 +2,11 @@ package com.manegow.hardwaretester.feature.sensors
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.data.DiagnosticSessionRepository
 import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.model.TestStatus
+import com.manegow.hardwaretester.di.StringProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.Job
@@ -21,6 +23,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class SensorsViewModel @Inject constructor(
     private val sensorsReader: SensorsReader,
     private val sessionRepository: DiagnosticSessionRepository,
+    private val stringProvider: StringProvider,
     private val thresholds: SensorThresholdsConfig = SensorThresholdsConfig()
 ) : ViewModel() {
 
@@ -150,11 +153,16 @@ class SensorsViewModel @Inject constructor(
         val state = _uiState.value
         val items = state.resolvedItems
         val summary = if (items.isNotEmpty()) {
-            "Aprobados: ${state.passedCount}/${state.availableCount} • Fallas: ${state.failedCount}"
+            stringProvider.getString(
+                R.string.sensors_summary_counts,
+                state.passedCount,
+                state.availableCount,
+                state.failedCount
+            )
         } else if (status == TestStatus.PASSED) {
-            "Sensores verificados"
+            stringProvider.getString(R.string.sensors_summary_passed)
         } else {
-            "Falla en sensores"
+            stringProvider.getString(R.string.sensors_summary_failed)
         }
 
         val details = items.associate { item ->

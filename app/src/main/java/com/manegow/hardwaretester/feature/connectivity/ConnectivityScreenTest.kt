@@ -61,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -68,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.model.HardwareTestState
 import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
@@ -130,18 +132,20 @@ fun ConnectivityScreenContent(
     onMarkModuleFailed: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+
     val moduleStatusLabel = when (state.lastRecordedStatus) {
-        TestStatus.UNTESTED -> "Sin registrar"
-        TestStatus.PASSED -> "Aprobado"
-        TestStatus.FAILED -> "Con falla"
+        TestStatus.UNTESTED -> stringResource(R.string.common_unregistered)
+        TestStatus.PASSED -> stringResource(R.string.status_passed)
+        TestStatus.FAILED -> stringResource(R.string.status_failed)
     }
 
     val testStateLabel = when (state.moduleTestState) {
-        HardwareTestState.IDLE -> "En espera"
-        HardwareTestState.RUNNING -> "En curso"
-        HardwareTestState.PASSED -> "Aprobado"
-        HardwareTestState.FAILED -> "Con falla"
-        HardwareTestState.UNSUPPORTED -> "No soportado"
+        HardwareTestState.IDLE -> stringResource(R.string.status_idle)
+        HardwareTestState.RUNNING -> stringResource(R.string.status_running)
+        HardwareTestState.PASSED -> stringResource(R.string.status_passed)
+        HardwareTestState.FAILED -> stringResource(R.string.status_failed)
+        HardwareTestState.UNSUPPORTED -> stringResource(R.string.status_unsupported)
     }
 
     val items = state.resolvedItems
@@ -171,13 +175,17 @@ fun ConnectivityScreenContent(
                 title = {
                     Column {
                         Text(
-                            text = "Conectividad",
+                            text = stringResource(R.string.connectivity_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "Estado: $testStateLabel • Sesión: $moduleStatusLabel",
+                            text = stringResource(
+                                R.string.connectivity_subtitle,
+                                testStateLabel,
+                                moduleStatusLabel
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -187,7 +195,7 @@ fun ConnectivityScreenContent(
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Regresar",
+                            contentDescription = stringResource(R.string.common_nav_back),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -196,7 +204,7 @@ fun ConnectivityScreenContent(
                     IconButton(onClick = onResetAll, enabled = !state.isScanning) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Reiniciar pruebas de conectividad",
+                            contentDescription = stringResource(R.string.connectivity_cd_reset),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -237,13 +245,17 @@ fun ConnectivityScreenContent(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Resumen de red y enlaces",
+                                    text = stringResource(R.string.connectivity_summary_title),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "$reviewedCount / $totalSubTests revisadas",
+                                    text = stringResource(
+                                        R.string.connectivity_reviewed_count,
+                                        reviewedCount,
+                                        totalSubTests
+                                    ),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -262,21 +274,21 @@ fun ConnectivityScreenContent(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 ConnectivityCounterPill(
-                                    label = "OK",
+                                    label = stringResource(R.string.status_ok),
                                     count = state.passedCount,
                                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.weight(1f)
                                 )
                                 ConnectivityCounterPill(
-                                    label = "Falla",
+                                    label = stringResource(R.string.status_fail),
                                     count = state.failedCount,
                                     containerColor = MaterialTheme.colorScheme.errorContainer,
                                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                                     modifier = Modifier.weight(1f)
                                 )
                                 ConnectivityCounterPill(
-                                    label = "Pendientes",
+                                    label = stringResource(R.string.status_pending_plural),
                                     count = pendingCount,
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -324,7 +336,7 @@ fun ConnectivityScreenContent(
                                         color = MaterialTheme.colorScheme.onPrimary
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Comprobando enlaces...")
+                                    Text(stringResource(R.string.connectivity_scanning))
                                 } else {
                                     Icon(
                                         imageVector = Icons.Rounded.PlayArrow,
@@ -332,7 +344,7 @@ fun ConnectivityScreenContent(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Comprobar todo")
+                                    Text(stringResource(R.string.connectivity_check_all))
                                 }
                             }
                         }
@@ -340,8 +352,18 @@ fun ConnectivityScreenContent(
                 }
 
                 items(items, key = { it.type.name }) { item ->
+                    val resolvedDetail = state.resolvedDetails[item.type]?.let { detail ->
+                        when (detail) {
+                            is ConnectivityDetailText.Literal -> detail.value
+                            is ConnectivityDetailText.Resource -> {
+                                if (detail.args.isEmpty()) context.getString(detail.resId)
+                                else context.getString(detail.resId, *detail.args.toTypedArray())
+                            }
+                        }
+                    } ?: item.detailText
+
                     ConnectivitySubTestCard(
-                        item = item,
+                        item = item.copy(detailText = resolvedDetail),
                         isScanning = state.isScanning,
                         onCheckSubTest = { onCheckSubTest(item.type) },
                         onOverrideStatus = { status -> onOverrideSubTest(item.type, status) }
@@ -366,7 +388,7 @@ fun ConnectivityScreenContent(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Con falla")
+                    Text(stringResource(R.string.common_failed))
                 }
                 Button(
                     onClick = onMarkModulePassed,
@@ -379,7 +401,7 @@ fun ConnectivityScreenContent(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Funcionó")
+                    Text(stringResource(R.string.common_passed))
                 }
             }
         }
@@ -430,19 +452,19 @@ private fun ConnectivitySubTestCard(
 ) {
     val (statusLabel, badgeContainer, badgeContent, statusIcon) = when (item.status) {
         ConnectivitySubTestStatus.PASSED -> ConnectivityBadgeStyle(
-            label = "OK",
+            label = stringResource(R.string.status_ok),
             container = MaterialTheme.colorScheme.primaryContainer,
             content = MaterialTheme.colorScheme.onPrimaryContainer,
             icon = Icons.Rounded.CheckCircle
         )
         ConnectivitySubTestStatus.FAILED -> ConnectivityBadgeStyle(
-            label = "Falla",
+            label = stringResource(R.string.status_fail),
             container = MaterialTheme.colorScheme.errorContainer,
             content = MaterialTheme.colorScheme.onErrorContainer,
             icon = Icons.Rounded.Error
         )
         ConnectivitySubTestStatus.PENDING -> ConnectivityBadgeStyle(
-            label = "Pendiente",
+            label = stringResource(R.string.status_pending),
             container = MaterialTheme.colorScheme.surfaceContainerHighest,
             content = MaterialTheme.colorScheme.onSurfaceVariant,
             icon = Icons.Outlined.RadioButtonUnchecked
@@ -493,7 +515,7 @@ private fun ConnectivitySubTestCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = item.type.title,
+                        text = stringResource(item.type.titleRes),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -543,7 +565,7 @@ private fun ConnectivitySubTestCard(
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Text("Probar")
+                    Text(stringResource(R.string.common_test))
                 }
             }
 
@@ -563,7 +585,7 @@ private fun ConnectivitySubTestCard(
                         }
                     )
                 ) {
-                    Text("Falla")
+                    Text(stringResource(R.string.common_mark_failed))
                 }
 
                 OutlinedButton(
@@ -578,7 +600,7 @@ private fun ConnectivitySubTestCard(
                         }
                     )
                 ) {
-                    Text("Marcar OK")
+                    Text(stringResource(R.string.connectivity_action_override_ok))
                 }
             }
         }
@@ -606,15 +628,15 @@ private fun ConnectivityScreenPreview() {
         ConnectivityScreenContent(
             state = ConnectivityUiState(
                 wifiStatus = ConnectivitySubTestStatus.PASSED,
-                wifiDetail = "Wi-Fi activo y conectado",
+                wifiDetail = ConnectivityDetailText.Literal(stringResource(R.string.connectivity_wifi_connected)),
                 bluetoothStatus = ConnectivitySubTestStatus.PENDING,
-                bluetoothDetail = "Bluetooth desactivado — enciéndelo y vuelve a probar",
+                bluetoothDetail = ConnectivityDetailText.Literal(stringResource(R.string.connectivity_bt_disabled_detail)),
                 cellularStatus = ConnectivitySubTestStatus.PENDING,
-                cellularDetail = "Sin conexión celular activa (revisa SIM o datos)",
+                cellularDetail = ConnectivityDetailText.Literal(stringResource(R.string.connectivity_cell_inactive_detail)),
                 gpsStatus = ConnectivitySubTestStatus.PASSED,
-                gpsDetail = "GPS habilitado y proveedor activo",
+                gpsDetail = ConnectivityDetailText.Literal(stringResource(R.string.connectivity_gps_provider_active)),
                 isScanning = false,
-                statusMessage = "Bluetooth está apagado; actívalo para comprobar su estado.",
+                statusMessage = stringResource(R.string.connectivity_bt_disabled_msg),
                 lastRecordedStatus = TestStatus.UNTESTED
             ),
             onNavigateBack = {},

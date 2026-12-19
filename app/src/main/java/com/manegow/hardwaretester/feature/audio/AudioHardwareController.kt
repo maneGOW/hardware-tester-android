@@ -7,6 +7,7 @@ import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
+import com.manegow.hardwaretester.R
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -84,7 +85,7 @@ class AndroidAudioHardwareController @Inject constructor(
         if (minBuffer <= 0) {
             return ToneGenerationResult(
                 succeeded = false,
-                note = "Buffer de audio no disponible"
+                note = context.getString(R.string.common_audio_buffer_unavailable)
             )
         }
 
@@ -114,7 +115,7 @@ class AndroidAudioHardwareController @Inject constructor(
                 track.release()
                 return ToneGenerationResult(
                     succeeded = false,
-                    note = "No se inicializó AudioTrack"
+                    note = context.getString(R.string.audio_track_init_failed)
                 )
             }
 
@@ -165,20 +166,23 @@ class AndroidAudioHardwareController @Inject constructor(
                 }
             }
 
-            val hasRoutedDevice =
+            val hasRoutedDevice = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 track.routedDevice != null
+            } else {
+                true
+            }
 
             val succeeded = !writeFailed && wroteAnyFrames && hasRoutedDevice
             val note = if (succeeded) {
-                "Completado automáticamente: señal enviada y ruta activa."
+                context.getString(R.string.audio_tone_success)
             } else {
-                "Fallo automático: sin ruta activa o error de escritura."
+                context.getString(R.string.audio_tone_failed)
             }
             ToneGenerationResult(succeeded = succeeded, note = note)
         } catch (_: Exception) {
             ToneGenerationResult(
                 succeeded = false,
-                note = "Excepción al reproducir tono de prueba."
+                note = context.getString(R.string.audio_tone_exception)
             )
         } finally {
             releaseAudioTrack()
@@ -256,7 +260,9 @@ class AndroidAudioHardwareController @Inject constructor(
 
     override fun playSample(onCompletion: () -> Unit): Result<Unit> {
         if (!hasRecordedSample()) {
-            return Result.failure(IllegalStateException("No hay muestra grabada"))
+            return Result.failure(
+                IllegalStateException(context.getString(R.string.audio_no_recorded_sample))
+            )
         }
         stopAll()
         return try {
@@ -294,25 +300,28 @@ class AndroidAudioHardwareController @Inject constructor(
     }
 
     private fun releaseAudioTrack() {
-        runCatching {
-            audioTrack?.stop()
-            audioTrack?.release()
-        }
+        val track = audioTrack
         audioTrack = null
+        runCatching {
+            track?.stop()
+            track?.release()
+        }
     }
 
     private fun releaseRecorder() {
-        runCatching {
-            mediaRecorder?.release()
-        }
+        val recorder = mediaRecorder
         mediaRecorder = null
+        runCatching {
+            recorder?.release()
+        }
     }
 
     private fun releasePlayer() {
-        runCatching {
-            mediaPlayer?.stop()
-            mediaPlayer?.release()
-        }
+        val player = mediaPlayer
         mediaPlayer = null
+        runCatching {
+            player?.stop()
+            player?.release()
+        }
     }
 }

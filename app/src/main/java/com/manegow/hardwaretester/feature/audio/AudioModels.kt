@@ -1,20 +1,23 @@
 package com.manegow.hardwaretester.feature.audio
 
+import androidx.annotation.StringRes
+import com.manegow.hardwaretester.R
+
 enum class AudioSubTestType(
-    val title: String,
-    val instruction: String
+    @StringRes val titleRes: Int,
+    @StringRes val instructionRes: Int
 ) {
     SPEAKER(
-        title = "Altavoz principal",
-        instruction = "Reproduce el tono para verificar la ruta de altavoz y comprobar que no haya distorsión."
+        titleRes = R.string.audio_subtest_speaker_title,
+        instructionRes = R.string.audio_subtest_speaker_instruction
     ),
     EARPIECE(
-        title = "Auricular superior",
-        instruction = "Acerca el oído a la bocina superior y verifica la ruta y claridad del auricular."
+        titleRes = R.string.audio_subtest_earpiece_title,
+        instructionRes = R.string.audio_subtest_earpiece_instruction
     ),
     MICROPHONE(
-        title = "Micrófono y captura",
-        instruction = "Habla o haz un sonido durante la grabación para validar nivel de entrada y reproducción."
+        titleRes = R.string.audio_subtest_microphone_title,
+        instructionRes = R.string.audio_subtest_microphone_instruction
     )
 }
 

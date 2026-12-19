@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -51,11 +52,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
 import kotlinx.coroutines.launch
 
@@ -67,32 +70,32 @@ private enum class OnboardingPageType {
 
 private data class OnboardingPage(
     val type: OnboardingPageType,
-    val badge: String,
-    val title: String,
-    val description: String,
+    @StringRes val badgeRes: Int,
+    @StringRes val titleRes: Int,
+    @StringRes val descriptionRes: Int,
     val icon: ImageVector
 )
 
 private val onboardingPages = listOf(
     OnboardingPage(
         type = OnboardingPageType.WELCOME,
-        badge = "Inicio",
-        title = "Bienvenido a Hardware Tester",
-        description = "Revisa el estado real de tu equipo antes de comprar, vender o reparar, con pruebas rápidas y claras.",
+        badgeRes = R.string.onboarding_welcome_badge,
+        titleRes = R.string.onboarding_welcome_title,
+        descriptionRes = R.string.onboarding_welcome_description,
         icon = Icons.Rounded.PhoneAndroid
     ),
     OnboardingPage(
         type = OnboardingPageType.PURPOSE,
-        badge = "¿Para qué sirve?",
-        title = "Diagnóstico completo en un lugar",
-        description = "Valida batería, pantalla táctil, sensores, cámaras y audio para detectar fallas reales sin adivinar.",
+        badgeRes = R.string.onboarding_purpose_badge,
+        titleRes = R.string.onboarding_purpose_title,
+        descriptionRes = R.string.onboarding_purpose_description,
         icon = Icons.Rounded.Sensors
     ),
     OnboardingPage(
         type = OnboardingPageType.PERMISSIONS,
-        badge = "Permisos",
-        title = "Control total de tus permisos",
-        description = "Solo pedimos cámara y micrófono cuando corres esas pruebas. Puedes concederlos ahora o continuar sin ellos.",
+        badgeRes = R.string.onboarding_permissions_badge,
+        titleRes = R.string.onboarding_permissions_title,
+        descriptionRes = R.string.onboarding_permissions_description,
         icon = Icons.Rounded.VerifiedUser
     )
 )
@@ -144,7 +147,7 @@ fun OnboardingScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(onClick = onFinish) {
-                Text("Omitir")
+                Text(stringResource(R.string.onboarding_skip))
             }
         }
 
@@ -194,7 +197,7 @@ fun OnboardingScreen(
                     contentPadding = PaddingValues(horizontal = 20.dp),
                     modifier = Modifier.height(52.dp)
                 ) {
-                    Text("Atrás")
+                    Text(stringResource(R.string.onboarding_back))
                 }
             }
 
@@ -217,7 +220,11 @@ fun OnboardingScreen(
                     .height(52.dp)
             ) {
                 Text(
-                    text = if (isLastPage) "Comenzar" else "Siguiente",
+                    text = if (isLastPage) {
+                        stringResource(R.string.onboarding_start)
+                    } else {
+                        stringResource(R.string.onboarding_next)
+                    },
                     fontWeight = FontWeight.SemiBold
                 )
             }
@@ -245,7 +252,7 @@ private fun OnboardingPageContent(
             shape = RoundedCornerShape(999.dp)
         ) {
             Text(
-                text = page.badge,
+                text = stringResource(page.badgeRes),
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
             )
@@ -271,7 +278,7 @@ private fun OnboardingPageContent(
         Spacer(modifier = Modifier.height(28.dp))
 
         Text(
-            text = page.title,
+            text = stringResource(page.titleRes),
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
@@ -281,7 +288,7 @@ private fun OnboardingPageContent(
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
-            text = page.description,
+            text = stringResource(page.descriptionRes),
             style = MaterialTheme.typography.bodyLarge,
             textAlign = TextAlign.Center,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -314,15 +321,15 @@ private fun PurposeHighlightsCard() {
         ) {
             HighlightRow(
                 icon = Icons.Rounded.BatteryChargingFull,
-                label = "Batería y carga: estado general y comportamiento"
+                label = stringResource(R.string.onboarding_highlight_battery)
             )
             HighlightRow(
                 icon = Icons.Rounded.Sensors,
-                label = "Sensores y pantalla: giroscopio, tacto y lectura"
+                label = stringResource(R.string.onboarding_highlight_sensors)
             )
             HighlightRow(
                 icon = Icons.Rounded.CameraAlt,
-                label = "Cámaras y audio: verificación rápida por módulo"
+                label = stringResource(R.string.onboarding_highlight_media)
             )
         }
     }
@@ -347,12 +354,12 @@ private fun PermissionsCard(
         ) {
             PermissionStatusRow(
                 icon = Icons.Rounded.CameraAlt,
-                title = "Cámara",
+                title = stringResource(R.string.onboarding_permission_camera),
                 granted = cameraGranted
             )
             PermissionStatusRow(
                 icon = Icons.Rounded.Mic,
-                title = "Micrófono",
+                title = stringResource(R.string.onboarding_permission_mic),
                 granted = micGranted
             )
 
@@ -362,7 +369,11 @@ private fun PermissionsCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = if (allGranted) "Permisos concedidos" else "Conceder permisos ahora"
+                    text = if (allGranted) {
+                        stringResource(R.string.onboarding_permissions_granted)
+                    } else {
+                        stringResource(R.string.onboarding_permissions_request)
+                    }
                 )
             }
         }
@@ -434,7 +445,11 @@ private fun PermissionStatusRow(
                 )
             }
             Text(
-                text = if (granted) "Activo" else "Opcional",
+                text = if (granted) {
+                    stringResource(R.string.onboarding_permission_active)
+                } else {
+                    stringResource(R.string.onboarding_permission_optional)
+                },
                 style = MaterialTheme.typography.labelMedium,
                 color = if (granted) {
                     MaterialTheme.colorScheme.primary

@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import androidx.core.content.ContextCompat
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.dispatchers.AppDispatchers
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -87,21 +88,21 @@ class AndroidBatteryReader @Inject constructor(
                 status == BatteryManager.BATTERY_STATUS_FULL
 
         val statusLabel = when (status) {
-            BatteryManager.BATTERY_STATUS_CHARGING -> "Cargando"
-            BatteryManager.BATTERY_STATUS_FULL -> "Carga completa"
-            BatteryManager.BATTERY_STATUS_DISCHARGING -> "Descargando"
-            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> "Sin cargar"
-            else -> "Desconocido"
+            BatteryManager.BATTERY_STATUS_CHARGING -> context.getString(R.string.battery_status_charging)
+            BatteryManager.BATTERY_STATUS_FULL -> context.getString(R.string.battery_status_full)
+            BatteryManager.BATTERY_STATUS_DISCHARGING -> context.getString(R.string.battery_status_discharging)
+            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> context.getString(R.string.battery_status_not_charging)
+            else -> context.getString(R.string.battery_status_unknown)
         }
 
         val health = getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN)
         val healthLabel = when (health) {
-            BatteryManager.BATTERY_HEALTH_GOOD -> "Buena"
-            BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Sobrecalentamiento"
-            BatteryManager.BATTERY_HEALTH_DEAD -> "Dañada"
-            BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Sobrevoltaje"
-            BatteryManager.BATTERY_HEALTH_COLD -> "Fría"
-            else -> "Desconocida"
+            BatteryManager.BATTERY_HEALTH_GOOD -> context.getString(R.string.battery_health_good)
+            BatteryManager.BATTERY_HEALTH_OVERHEAT -> context.getString(R.string.battery_health_overheat)
+            BatteryManager.BATTERY_HEALTH_DEAD -> context.getString(R.string.battery_health_dead)
+            BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> context.getString(R.string.battery_health_over_voltage)
+            BatteryManager.BATTERY_HEALTH_COLD -> context.getString(R.string.battery_health_cold)
+            else -> context.getString(R.string.battery_health_unknown)
         }
 
         return BatteryReading(

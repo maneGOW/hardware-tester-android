@@ -49,15 +49,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.model.HardwareTestState
 import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.ui.theme.HardwareTesterTheme
-import java.util.Locale
 
 @Composable
 fun BatteryTestScreen(
@@ -94,17 +96,17 @@ fun BatteryTestContent(
     modifier: Modifier = Modifier
 ) {
     val recordedLabel = when (state.lastRecordedStatus) {
-        TestStatus.UNTESTED -> "Sin registrar"
-        TestStatus.PASSED -> "Aprobado"
-        TestStatus.FAILED -> "Con falla"
+        TestStatus.UNTESTED -> stringResource(R.string.common_unregistered)
+        TestStatus.PASSED -> stringResource(R.string.status_passed)
+        TestStatus.FAILED -> stringResource(R.string.status_failed)
     }
 
     val testStateBadgeText = when (state.testState) {
-        HardwareTestState.IDLE -> "En espera"
-        HardwareTestState.RUNNING -> "En curso"
-        HardwareTestState.PASSED -> "Aprobado"
-        HardwareTestState.FAILED -> "Con falla"
-        HardwareTestState.UNSUPPORTED -> "No soportado"
+        HardwareTestState.IDLE -> stringResource(R.string.status_idle)
+        HardwareTestState.RUNNING -> stringResource(R.string.status_running)
+        HardwareTestState.PASSED -> stringResource(R.string.status_passed)
+        HardwareTestState.FAILED -> stringResource(R.string.status_failed)
+        HardwareTestState.UNSUPPORTED -> stringResource(R.string.status_unsupported)
     }
 
     val errorText = state.errorReason?.toUserMessage()
@@ -121,12 +123,16 @@ fun BatteryTestContent(
                 title = {
                     Column {
                         Text(
-                            text = "Batería y Carga",
+                            text = stringResource(R.string.battery_screen_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Prueba: $testStateBadgeText • Sesión: $recordedLabel",
+                            text = stringResource(
+                                R.string.battery_top_subtitle,
+                                testStateBadgeText,
+                                recordedLabel
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -136,7 +142,7 @@ fun BatteryTestContent(
                     IconButton(onClick = onNavigateBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Regresar"
+                            contentDescription = stringResource(R.string.common_back)
                         )
                     }
                 },
@@ -155,7 +161,7 @@ fun BatteryTestContent(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refrescar lectura ahora"
+                            contentDescription = stringResource(R.string.battery_cd_refresh)
                         )
                     }
                 }
@@ -202,9 +208,9 @@ fun BatteryTestContent(
                             ) {
                                 Text(
                                     text = if (isUnsupported) {
-                                        "Lectura no soportada"
+                                        stringResource(R.string.battery_error_unsupported_title)
                                     } else {
-                                        "Error de lectura"
+                                        stringResource(R.string.battery_error_generic_title)
                                     },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
@@ -224,7 +230,7 @@ fun BatteryTestContent(
                                     }
                                 )
                                 OutlinedButton(onClick = onRefresh) {
-                                    Text("Reintentar")
+                                    Text(stringResource(R.string.common_retry))
                                 }
                             }
                         }
@@ -250,7 +256,7 @@ fun BatteryTestContent(
                                 ) {
                                     CircularProgressIndicator(modifier = Modifier.size(24.dp))
                                     Text(
-                                        text = "Leyendo sensores de batería en tiempo real...",
+                                        text = stringResource(R.string.battery_reading_sensors),
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                 }
@@ -284,7 +290,7 @@ fun BatteryTestContent(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Con falla")
+                    Text(stringResource(R.string.common_failed))
                 }
                 Button(
                     onClick = onMarkPassed,
@@ -297,17 +303,18 @@ fun BatteryTestContent(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Funcionó")
+                    Text(stringResource(R.string.common_passed))
                 }
             }
         }
     }
 }
 
+@Composable
 private fun BatteryErrorReason.toUserMessage(): String = when (this) {
-    BatteryErrorReason.READ_FAILED -> "No se pudo leer el estado de la batería."
-    BatteryErrorReason.OBSERVATION_INTERRUPTED -> "Se interrumpió la lectura continua de la batería."
-    BatteryErrorReason.UNSUPPORTED_HARDWARE -> "Este dispositivo no expone lectura completa de batería."
+    BatteryErrorReason.READ_FAILED -> stringResource(R.string.battery_error_read_failed)
+    BatteryErrorReason.OBSERVATION_INTERRUPTED -> stringResource(R.string.battery_error_obs_interrupted)
+    BatteryErrorReason.UNSUPPORTED_HARDWARE -> stringResource(R.string.battery_error_unsupported_hw)
 }
 
 @Composable
@@ -317,20 +324,20 @@ private fun AutoGuidedPromptCard(
 ) {
     val (title, instruction, containerColor, contentColor) = when (state.autoPhase) {
         BatteryAutoPhase.WAITING_UNPLUG -> QuadPromptStyle(
-            title = "Desconecta el cable USB",
-            instruction = "El equipo está conectado. Desconéctalo para verificar que detecte la desconexión y actualice el estado automáticamente.",
+            title = stringResource(R.string.battery_usb_unplug_title),
+            instruction = stringResource(R.string.battery_usb_unplug_desc),
             container = MaterialTheme.colorScheme.secondaryContainer,
             content = MaterialTheme.colorScheme.onSecondaryContainer
         )
         BatteryAutoPhase.WAITING_PLUG -> QuadPromptStyle(
-            title = "Conecta el cable USB",
-            instruction = "El equipo está sin carga. Conecta el cargador o cable USB para verificar que detecte la carga y refresque voltaje y temperatura.",
+            title = stringResource(R.string.battery_usb_plug_title),
+            instruction = stringResource(R.string.battery_usb_plug_desc),
             container = MaterialTheme.colorScheme.secondaryContainer,
             content = MaterialTheme.colorScheme.onSecondaryContainer
         )
         BatteryAutoPhase.COMPLETED -> QuadPromptStyle(
-            title = "Ciclo USB detectado automáticamente",
-            instruction = "Se registraron cambios de conexión y desconexión, junto con lecturas de voltaje y temperatura en vivo.",
+            title = stringResource(R.string.battery_usb_done_title),
+            instruction = stringResource(R.string.battery_usb_done_desc),
             container = MaterialTheme.colorScheme.primaryContainer,
             content = MaterialTheme.colorScheme.onPrimaryContainer
         )
@@ -376,12 +383,12 @@ private fun AutoGuidedPromptCard(
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 AutoCheckBadge(
-                    label = "Desconectar",
+                    label = stringResource(R.string.battery_badge_unplug),
                     done = state.unpluggedDetected,
                     modifier = Modifier.weight(1f)
                 )
                 AutoCheckBadge(
-                    label = "Conectar",
+                    label = stringResource(R.string.battery_badge_plug),
                     done = state.pluggedDetected,
                     modifier = Modifier.weight(1f)
                 )
@@ -393,7 +400,7 @@ private fun AutoGuidedPromptCard(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Repetir prueba automática USB")
+                    Text(stringResource(R.string.battery_action_restart_usb))
                 }
             }
         }
@@ -499,15 +506,15 @@ private fun BatteryTelemetryCard(
                     }
                     Column {
                         Text(
-                            text = "$clampedLevel%",
+                            text = stringResource(R.string.battery_percent_value, clampedLevel),
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = if (state.isRefreshing) {
-                                "Actualizando lectura..."
+                                stringResource(R.string.battery_updating_reading)
                             } else {
-                                "Lectura automática en vivo"
+                                stringResource(R.string.battery_live_reading)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -549,18 +556,25 @@ private fun BatteryTelemetryCard(
             )
 
             val voltageRangeText = if (state.minVoltageVolts != null && state.maxVoltageVolts != null) {
-                String.format(
-                    Locale.US,
-                    "Rango: %.2f V – %.2f V",
-                    state.minVoltageVolts,
-                    state.maxVoltageVolts
+                val minFormatted = stringResource(
+                    R.string.battery_voltage_value,
+                    String.format(LocalLocale.current.platformLocale, "%.2f", state.minVoltageVolts)
                 )
+                val maxFormatted = stringResource(
+                    R.string.battery_voltage_value,
+                    String.format(LocalLocale.current.platformLocale, "%.2f", state.maxVoltageVolts)
+                )
+                stringResource(R.string.battery_voltage_range, minFormatted, maxFormatted)
             } else {
                 null
             }
 
             val tempRangeText = state.maxTemperatureCelsius?.let {
-                String.format(Locale.US, "Máx: %.1f °C", it)
+                val maxTemp = stringResource(
+                    R.string.battery_temp_value,
+                    String.format(LocalLocale.current.platformLocale, "%.1f", it)
+                )
+                stringResource(R.string.battery_temp_max, maxTemp)
             }
 
             Row(
@@ -569,15 +583,21 @@ private fun BatteryTelemetryCard(
             ) {
                 MetricTile(
                     icon = Icons.Outlined.Bolt,
-                    label = "Voltaje",
-                    value = String.format(Locale.US, "%.2f V", reading.voltageVolts),
+                    label = stringResource(R.string.battery_metric_voltage),
+                    value = stringResource(
+                        R.string.battery_voltage_value,
+                        String.format(LocalLocale.current.platformLocale, "%.2f", reading.voltageVolts)
+                    ),
                     subtitle = voltageRangeText,
                     modifier = Modifier.weight(1f)
                 )
                 MetricTile(
                     icon = Icons.Outlined.Thermostat,
-                    label = "Temperatura",
-                    value = String.format(Locale.US, "%.1f °C", reading.temperatureCelsius),
+                    label = stringResource(R.string.battery_metric_temperature),
+                    value = stringResource(
+                        R.string.battery_temp_value,
+                        String.format(LocalLocale.current.platformLocale, "%.1f", reading.temperatureCelsius)
+                    ),
                     subtitle = tempRangeText,
                     modifier = Modifier.weight(1f)
                 )
@@ -594,7 +614,7 @@ private fun BatteryTelemetryCard(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "Salud: ${reading.healthLabel}",
+                    text = stringResource(R.string.battery_health_label, reading.healthLabel),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium
                 )
@@ -673,8 +693,8 @@ private fun BatteryTestPreview() {
                     voltageVolts = 4.12f,
                     temperatureCelsius = 32.5f,
                     isCharging = true,
-                    statusLabel = "Cargando",
-                    healthLabel = "Buena"
+                    statusLabel = stringResource(R.string.battery_status_charging),
+                    healthLabel = stringResource(R.string.battery_health_good)
                 ),
                 autoPhase = BatteryAutoPhase.WAITING_UNPLUG,
                 pluggedDetected = true,

@@ -2,9 +2,11 @@ package com.manegow.hardwaretester.feature.display
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.data.DiagnosticSessionRepository
 import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.model.TestStatus
+import com.manegow.hardwaretester.di.StringProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +18,7 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class DisplayViewModel @Inject constructor(
     private val sessionRepository: DiagnosticSessionRepository,
+    private val stringProvider: StringProvider,
     private val config: DisplayTouchConfig = DisplayTouchConfig()
 ) : ViewModel() {
 
@@ -183,20 +186,32 @@ class DisplayViewModel @Inject constructor(
         val current = _uiState.value
         val totalSubTests = DisplaySubTestType.entries.size
         val summary = when (status) {
-            TestStatus.PASSED ->
-                "Pantalla y táctil aprobados (${current.passedCount}/$totalSubTests subpruebas, fallas: ${current.failedCount})"
-            TestStatus.FAILED ->
-                "Falla detectada en pantalla o táctil (fallas: ${current.failedCount}/${totalSubTests})"
-            TestStatus.UNTESTED ->
-                "Prueba de pantalla y táctil pendiente"
+            TestStatus.PASSED -> stringProvider.getString(
+                R.string.display_summary_passed,
+                current.passedCount,
+                totalSubTests,
+                current.failedCount
+            )
+            TestStatus.FAILED -> stringProvider.getString(
+                R.string.display_summary_failed,
+                current.failedCount,
+                totalSubTests
+            )
+            TestStatus.UNTESTED -> stringProvider.getString(R.string.common_pending_module_summary)
         }
+        val okLabel = stringProvider.getString(R.string.status_ok)
+        val pendingLabel = stringProvider.getString(R.string.status_pending)
         val details = mapOf(
             "colores" to "${current.visitedSolidColors.size}/${SolidColorStep.entries.size}",
             "tactil" to "${current.touchedCellIndices.size}/${current.config.totalCells}",
             "multitouch" to "max:${current.maxSimultaneousTouches}",
-            "hz" to if (current.measuredHz > 0) "${current.measuredHz} Hz" else "N/A",
-            "barrido" to if (current.sweepCompleted) "OK" else "Pendiente",
-            "patron" to if (current.checkerboardInspected) "OK" else "Pendiente"
+            "hz" to if (current.measuredHz > 0) {
+                stringProvider.getString(R.string.display_refresh_hz, current.measuredHz)
+            } else {
+                stringProvider.getString(R.string.display_detail_na)
+            },
+            "barrido" to if (current.sweepCompleted) okLabel else pendingLabel,
+            "patron" to if (current.checkerboardInspected) okLabel else pendingLabel
         )
 
         viewModelScope.launch {

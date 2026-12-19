@@ -3,6 +3,9 @@ package com.manegow.hardwaretester.feature.cleaner
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import androidx.annotation.StringRes
+import com.manegow.hardwaretester.R
+import com.manegow.hardwaretester.di.StringProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -14,7 +17,8 @@ import kotlin.math.PI
 import kotlin.math.sin
 
 class SpeakerCleanerController(
-    private val sampleRate: Int = 44_100
+    private val sampleRate: Int = 44_100,
+    private val stringProvider: StringProvider? = null
 ) {
     private var scope: CoroutineScope? = null
     private var playbackJob: Job? = null
@@ -40,7 +44,12 @@ class SpeakerCleanerController(
             val audioFormat = AudioFormat.ENCODING_PCM_16BIT
             val minBufferSize = AudioTrack.getMinBufferSize(sampleRate, channelConfig, audioFormat)
             if (minBufferSize <= 0) {
-                onError("Buffer de audio no disponible")
+                onError(
+                    resolveError(
+                        R.string.common_audio_buffer_unavailable,
+                        "Buffer de audio no disponible"
+                    )
+                )
                 return@launch
             }
 
@@ -65,7 +74,12 @@ class SpeakerCleanerController(
 
             if (audioTrack.state != AudioTrack.STATE_INITIALIZED) {
                 runCatching { audioTrack.release() }
-                onError("No se pudo inicializar AudioTrack")
+                onError(
+                    resolveError(
+                        R.string.cleaner_audiotrack_init_failed,
+                        "No se pudo inicializar AudioTrack"
+                    )
+                )
                 return@launch
             }
 
@@ -115,13 +129,23 @@ class SpeakerCleanerController(
 
                     val written = audioTrack.write(pcmBuffer, 0, count)
                     if (written < 0) {
-                        onError("Error al escribir muestras de audio")
+                        onError(
+                            resolveError(
+                                R.string.cleaner_write_samples_failed,
+                                "Error al escribir muestras de audio"
+                            )
+                        )
                         break
                     }
                     sampleIndex += written
                 }
             } catch (_: Exception) {
-                onError("Error durante la reproducción de limpieza")
+                onError(
+                    resolveError(
+                        R.string.cleaner_playback_error,
+                        "Error durante la reproducción de limpieza"
+                    )
+                )
             } finally {
                 runCatching {
                     if (audioTrack.playState == AudioTrack.PLAYSTATE_PLAYING) {
@@ -154,4 +178,7 @@ class SpeakerCleanerController(
             else -> 1.0
         }
     }
+
+    private fun resolveError(@StringRes resId: Int, fallback: String): String =
+        stringProvider?.getString(resId) ?: fallback
 }

@@ -15,6 +15,7 @@ import com.android.billingclient.api.QueryPurchasesParams
 import com.android.billingclient.api.acknowledgePurchase
 import com.android.billingclient.api.queryProductDetails
 import com.android.billingclient.api.queryPurchasesAsync
+import com.manegow.hardwaretester.R
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,7 +51,7 @@ class BillingManager @Inject constructor(
                 }
             }
             BillingClient.BillingResponseCode.USER_CANCELED -> {
-                _billingMessage.value = "Compra cancelada."
+                _billingMessage.value = context.getString(R.string.billing_purchase_canceled)
             }
             BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED -> {
                 scope.launch {
@@ -59,7 +60,7 @@ class BillingManager @Inject constructor(
             }
             else -> {
                 _billingMessage.value = billingResult.debugMessage.ifBlank {
-                    "No se pudo completar la compra."
+                    context.getString(R.string.billing_purchase_failed)
                 }
             }
         }
@@ -87,7 +88,6 @@ class BillingManager @Inject constructor(
             }
 
             override fun onBillingServiceDisconnected() {
-                // Se reintentará al iniciar o reanudar la actividad
             }
         })
     }
@@ -124,13 +124,13 @@ class BillingManager @Inject constructor(
         scope.launch {
             if (!billingClient.isReady) {
                 startConnectionIfNeeded()
-                _billingMessage.value = "Conectando con Google Play..."
+                _billingMessage.value = context.getString(R.string.billing_connecting_play)
                 return@launch
             }
 
             val productDetails = queryRemoveAdsProductDetails()
             if (productDetails == null) {
-                _billingMessage.value = "Producto no disponible en este momento."
+                _billingMessage.value = context.getString(R.string.billing_product_unavailable)
                 return@launch
             }
 

@@ -3,9 +3,11 @@ package com.manegow.hardwaretester.feature.audio
 import android.annotation.SuppressLint
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.data.DiagnosticSessionRepository
 import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.model.TestStatus
+import com.manegow.hardwaretester.di.StringProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlin.math.log10
@@ -22,6 +24,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class AudioViewModel @Inject constructor(
     private val hardwareController: AudioHardwareController,
     private val sessionRepository: DiagnosticSessionRepository,
+    private val stringProvider: StringProvider,
     private val config: AudioConfig = AudioConfig()
 ) : ViewModel() {
 
@@ -92,7 +95,7 @@ class AudioViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 isTonePlaying = true,
-                outputDiagnosticNote = "Verificando ruta y envío de señal...",
+                outputDiagnosticNote = stringProvider.getString(R.string.audio_verifying_output),
                 statusMessage = null
             )
         }
@@ -160,7 +163,7 @@ class AudioViewModel @Inject constructor(
                     micResult = AudioSubTestStatus.FAILED,
                     possibleStaticDetected = false,
                     hasListenedToSample = false,
-                    statusMessage = "No se pudo iniciar la grabación. Revisa el permiso de micrófono."
+                    statusMessage = stringProvider.getString(R.string.audio_mic_start_failed)
                 )
             }
             return
@@ -249,7 +252,7 @@ class AudioViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     micPhase = MicCapturePhase.READY_TO_PLAY,
-                    statusMessage = "No se pudo reproducir la captura."
+                    statusMessage = stringProvider.getString(R.string.audio_play_sample_failed)
                 )
             }
         }
@@ -295,9 +298,13 @@ class AudioViewModel @Inject constructor(
         val current = _uiState.value
         val total = AudioSubTestType.entries.size
         val summary = when (status) {
-            TestStatus.PASSED -> "Audio y micrófono aprobados (${current.passedCount}/$total subpruebas)"
-            TestStatus.FAILED -> "Falla detectada en audio o micrófono"
-            TestStatus.UNTESTED -> "Prueba de audio y micrófono pendiente"
+            TestStatus.PASSED -> stringProvider.getString(
+                R.string.audio_summary_passed,
+                current.passedCount,
+                total
+            )
+            TestStatus.FAILED -> stringProvider.getString(R.string.audio_summary_failed)
+            TestStatus.UNTESTED -> stringProvider.getString(R.string.common_pending_module_summary)
         }
         val details = mapOf(
             "altavoz" to current.speakerResult.name,

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -52,6 +53,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -59,12 +61,22 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.manegow.hardwaretester.R
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 
-enum class OledRefreshMode(val label: String, val detail: String) {
-    GRAY_SWEEP("Gris uniforme", "Ciclos lentos de grises para atenuar retención temporal"),
-    SHIFTING_GRID("Barras móviles", "Patrón desplazable sin parpadeo brusco para el panel")
+enum class OledRefreshMode(
+    @StringRes val labelRes: Int,
+    @StringRes val detailRes: Int
+) {
+    GRAY_SWEEP(
+        labelRes = R.string.oled_mode_gray_sweep_label,
+        detailRes = R.string.oled_mode_gray_sweep_detail
+    ),
+    SHIFTING_GRID(
+        labelRes = R.string.oled_mode_shifting_grid_label,
+        detailRes = R.string.oled_mode_shifting_grid_detail
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -103,7 +115,7 @@ fun OledBurnInScreen(
 
     LaunchedEffect(isRunning, selectedDuration) {
         if (!isRunning) return@LaunchedEffect
-        delay(selectedDuration * 1_000L)
+        delay((selectedDuration * 1_000L).milliseconds)
         isRunning = false
     }
 
@@ -126,10 +138,13 @@ fun OledBurnInScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("Alivio OLED") },
+                title = { Text(stringResource(R.string.oled_title)) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver")
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.common_back)
+                        )
                     }
                 }
             )
@@ -148,7 +163,11 @@ fun OledBurnInScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Modo", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = stringResource(R.string.oled_section_mode),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -157,12 +176,12 @@ fun OledBurnInScreen(
                             FilterChip(
                                 selected = mode == selectedMode,
                                 onClick = { selectedMode = mode },
-                                label = { Text(mode.label) }
+                                label = { Text(stringResource(mode.labelRes)) }
                             )
                         }
                     }
                     Text(
-                        text = selectedMode.detail,
+                        text = stringResource(selectedMode.detailRes),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -174,13 +193,19 @@ fun OledBurnInScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("Duración", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = stringResource(R.string.oled_section_duration),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         durationsSeconds.forEach { sec ->
                             FilterChip(
                                 selected = sec == selectedDuration,
                                 onClick = { selectedDuration = sec },
-                                label = { Text("${sec / 60} min") }
+                                label = {
+                                    Text(stringResource(R.string.common_duration_minutes, sec / 60))
+                                }
                             )
                         }
                     }
@@ -200,7 +225,7 @@ fun OledBurnInScreen(
                 ) {
                     Icon(Icons.Rounded.WarningAmber, contentDescription = null)
                     Text(
-                        text = "No repara burn-in permanente ni daños físicos. Evita sesiones largas con brillo máximo si el equipo se calienta. Toca la pantalla para detener.",
+                        text = stringResource(R.string.oled_warning_text),
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -215,7 +240,10 @@ fun OledBurnInScreen(
             ) {
                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                 Spacer(modifier = Modifier.size(8.dp))
-                Text("Iniciar ciclo (${selectedDuration / 60} min)", fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = stringResource(R.string.oled_start_cycle, selectedDuration / 60),
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
     }

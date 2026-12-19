@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +65,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.ads.AdPlacementPolicy
 import com.manegow.hardwaretester.core.ads.AdScreenSlot
 import com.manegow.hardwaretester.core.ads.AdsManager
@@ -116,9 +118,9 @@ fun DashboardContent(
     if (showResetDialog) {
         AlertDialog(
             onDismissRequest = { showResetDialog = false },
-            title = { Text("Reiniciar diagnóstico") },
+            title = { Text(stringResource(R.string.dashboard_reset_dialog_title)) },
             text = {
-                Text("Se borrarán los resultados registrados en esta sesión y todos los módulos volverán a Pendiente.")
+                Text(stringResource(R.string.dashboard_reset_dialog_body))
             },
             confirmButton = {
                 TextButton(
@@ -127,12 +129,12 @@ fun DashboardContent(
                         onResetClick()
                     }
                 ) {
-                    Text("Reiniciar")
+                    Text(stringResource(R.string.dashboard_reset_dialog_confirm))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showResetDialog = false }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.dashboard_reset_dialog_cancel))
                 }
             }
         )
@@ -151,12 +153,12 @@ fun DashboardContent(
                 title = {
                     Column {
                         Text(
-                            text = "Diagnóstico de Hardware",
+                            text = stringResource(R.string.dashboard_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
-                            text = "Revisión por módulo",
+                            text = stringResource(R.string.dashboard_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -166,7 +168,7 @@ fun DashboardContent(
                     IconButton(onClick = onSettingsClick) {
                         Icon(
                             imageVector = Icons.Rounded.AccountCircle,
-                            contentDescription = "Ajustes y perfil"
+                            contentDescription = stringResource(R.string.dashboard_cd_settings)
                         )
                     }
                     IconButton(
@@ -180,7 +182,7 @@ fun DashboardContent(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Reiniciar sesión de diagnóstico"
+                            contentDescription = stringResource(R.string.dashboard_cd_reset)
                         )
                     }
                 }
@@ -219,7 +221,7 @@ fun DashboardContent(
 
             item(key = "modules_header") {
                 Text(
-                    text = "Módulos (${state.totalCount})",
+                    text = stringResource(R.string.dashboard_modules_header, state.totalCount),
                     style = MaterialTheme.typography.titleSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp, start = 2.dp)
@@ -248,6 +250,11 @@ private fun SessionSummaryCard(
     } else {
         0f
     }
+    val progressDescription = stringResource(
+        R.string.dashboard_progress_cd,
+        completedCount,
+        state.totalCount
+    )
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -268,12 +275,16 @@ private fun SessionSummaryCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Progreso de la sesión",
+                    text = stringResource(R.string.dashboard_progress_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "$completedCount / ${state.totalCount} revisados",
+                    text = stringResource(
+                        R.string.dashboard_progress_reviewed,
+                        completedCount,
+                        state.totalCount
+                    ),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -285,8 +296,7 @@ private fun SessionSummaryCard(
                     .fillMaxWidth()
                     .height(8.dp)
                     .semantics {
-                        contentDescription =
-                            "Progreso del diagnóstico: $completedCount de ${state.totalCount} módulos completados"
+                        contentDescription = progressDescription
                     },
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
             )
@@ -296,21 +306,21 @@ private fun SessionSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 SummaryCounterPill(
-                    label = "OK",
+                    label = stringResource(R.string.status_ok),
                     count = state.passedCount,
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.weight(1f)
                 )
                 SummaryCounterPill(
-                    label = "Falla",
+                    label = stringResource(R.string.status_fail),
                     count = state.failedCount,
                     containerColor = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     modifier = Modifier.weight(1f)
                 )
                 SummaryCounterPill(
-                    label = "Pendientes",
+                    label = stringResource(R.string.status_pending_plural),
                     count = state.untestedCount,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                     contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -319,6 +329,7 @@ private fun SessionSummaryCard(
             }
 
             if (nextModule != null) {
+                val nextModuleTitle = stringResource(nextModule.titleRes)
                 Button(
                     onClick = onContinueClick,
                     modifier = Modifier.fillMaxWidth(),
@@ -331,7 +342,7 @@ private fun SessionSummaryCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Probar ${nextModule.title}",
+                        text = stringResource(R.string.dashboard_test_module, nextModuleTitle),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -343,7 +354,7 @@ private fun SessionSummaryCard(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Todos los módulos fueron revisados en esta sesión.",
+                        text = stringResource(R.string.dashboard_all_modules_done),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
@@ -393,23 +404,26 @@ private fun ModuleDiagnosticCard(
     result: DiagnosticResult,
     onClick: () -> Unit
 ) {
+    val pendingLabel = stringResource(R.string.status_pending)
+    val untestedAltLabel = stringResource(R.string.common_untested)
+
     val (statusLabel, badgeContainer, badgeContent, statusIcon) = when (result.status) {
         TestStatus.UNTESTED -> QuadStatusStyle(
-            label = "Pendiente",
+            label = pendingLabel,
             container = MaterialTheme.colorScheme.surfaceContainerHighest,
             content = MaterialTheme.colorScheme.onSurfaceVariant,
             icon = Icons.Outlined.RadioButtonUnchecked
         )
 
         TestStatus.PASSED -> QuadStatusStyle(
-            label = "OK",
+            label = stringResource(R.string.status_ok),
             container = MaterialTheme.colorScheme.primaryContainer,
             content = MaterialTheme.colorScheme.onPrimaryContainer,
             icon = Icons.Rounded.CheckCircle
         )
 
         TestStatus.FAILED -> QuadStatusStyle(
-            label = "Falla",
+            label = stringResource(R.string.status_fail),
             container = MaterialTheme.colorScheme.errorContainer,
             content = MaterialTheme.colorScheme.onErrorContainer,
             icon = Icons.Rounded.Error
@@ -421,8 +435,8 @@ private fun ModuleDiagnosticCard(
         .takeIf { summary ->
             result.status != TestStatus.UNTESTED &&
                     summary.isNotEmpty() &&
-                    !summary.equals("Sin probar", ignoreCase = true) &&
-                    !summary.equals("Pendiente", ignoreCase = true)
+                    !summary.equals(untestedAltLabel, ignoreCase = true) &&
+                    !summary.equals(pendingLabel, ignoreCase = true)
         }
 
     Card(
@@ -460,14 +474,14 @@ private fun ModuleDiagnosticCard(
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
-                    text = result.module.title,
+                    text = stringResource(result.module.titleRes),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = result.module.description,
+                    text = stringResource(result.module.descriptionRes),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -558,12 +572,12 @@ private fun DashboardWithResultsPreview() {
         HardwareModule.BATTERY to DiagnosticResult(
             module = HardwareModule.BATTERY,
             status = TestStatus.PASSED,
-            summary = "3.92 V • 31.4 °C • Salud buena"
+            summary = stringResource(R.string.dashboard_preview_battery_summary)
         ),
         HardwareModule.AUDIO to DiagnosticResult(
             module = HardwareModule.AUDIO,
             status = TestStatus.FAILED,
-            summary = "Micrófono principal sin respuesta"
+            summary = stringResource(R.string.dashboard_preview_audio_summary)
         )
     )
 
