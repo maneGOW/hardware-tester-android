@@ -15,6 +15,8 @@ data class SensorsUiState(
     val activeGuidedSensor: SensorTestType? = null,
     val armedGuidedSensors: Set<SensorTestType> = emptySet(),
     val unlockedSensors: Set<SensorTestType> = emptySet(),
+    val committedPassedSensors: Set<SensorTestType> = emptySet(),
+    val lastKnownReadings: Map<SensorTestType, GuidedSensorItem> = emptyMap(),
     val manualOverrides: Map<SensorTestType, IndividualSensorStatus> = emptyMap(),
     val isGuidedSensorStalled: Boolean = false,
     val lastRecordedStatus: TestStatus = TestStatus.UNTESTED,
@@ -23,10 +25,19 @@ data class SensorsUiState(
     val resolvedItems: List<GuidedSensorItem>
         get() = snapshot?.items?.map { item ->
             val overrideStatus = manualOverrides[item.type]
-            if (overrideStatus != null && item.isAvailable) {
-                item.copy(status = overrideStatus)
-            } else {
-                item
+            when {
+                !item.isAvailable || item.status == IndividualSensorStatus.UNAVAILABLE -> item
+                overrideStatus == IndividualSensorStatus.FAILED -> item.copy(status = overrideStatus)
+                item.type in committedPassedSensors && item.status != IndividualSensorStatus.PASSED -> {
+                    val cached = lastKnownReadings[item.type]
+                    item.copy(
+                        status = IndividualSensorStatus.PASSED,
+                        progressFraction = maxOf(item.progressFraction, cached?.progressFraction ?: 1f),
+                        latestReadingText = item.latestReadingText.ifBlank { cached?.latestReadingText.orEmpty() },
+                        lastEventTimestampMs = item.lastEventTimestampMs ?: cached?.lastEventTimestampMs
+                    )
+                }
+                else -> item
             }
         }.orEmpty()
 

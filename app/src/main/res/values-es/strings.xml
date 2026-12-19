@@ -295,6 +295,11 @@
     <string name="pixel_section_mode">Modo</string>
     <string name="pixel_section_duration">Duración</string>
 
+    <string name="audio_run_auto_test">Ejecutar prueba automática</string>
+    <string name="audio_mic_ready_to_play">Muestra lista para reproducir</string>
+    <string name="audio_record_sample">Grabar muestra</string>
+    <string name="audio_play_sample">Reproducir muestra</string>
+
     <!-- Dashboard -->
     <string name="dashboard_reset_dialog_title">Reiniciar diagnóstico</string>
     <string name="dashboard_reset_dialog_body">Se borrarán los resultados registrados en esta sesión y todos los módulos volverán a Pendiente.</string>

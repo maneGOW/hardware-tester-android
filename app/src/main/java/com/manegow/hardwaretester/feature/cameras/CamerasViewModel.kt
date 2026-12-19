@@ -6,16 +6,21 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.data.DiagnosticSessionRepository
+import com.manegow.hardwaretester.core.model.DiagnosticFailureCode
 import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.di.StringProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @HiltViewModel
 class CamerasViewModel @Inject constructor(
@@ -26,6 +31,10 @@ class CamerasViewModel @Inject constructor(
 
     private val _uiState = MutableStateFlow(CamerasUiState())
     val uiState: StateFlow<CamerasUiState> = _uiState.asStateFlow()
+
+    private var hardwareJob: Job? = null
+    private var lastFailureCode: DiagnosticFailureCode = DiagnosticFailureCode.NONE
+    private var lastFailureDetail: String? = null
 
     init {
         viewModelScope.launch {
@@ -62,20 +71,39 @@ class CamerasViewModel @Inject constructor(
             CameraSubTestType.REAR_CAMERA -> openPreview(CameraCharacteristics.LENS_FACING_BACK)
             CameraSubTestType.FRONT_CAMERA -> openPreview(CameraCharacteristics.LENS_FACING_FRONT)
             CameraSubTestType.AUTOFOCUS -> {
-                val report = cameraController.inspectCameras()
-                val afDetail = if (report.supportsAutofocus) {
-                    CameraDetailText.Resource(R.string.camera_af_supported)
-                } else {
-                    CameraDetailText.Resource(R.string.camera_af_fixed)
-                }
-                _uiState.update {
-                    it.copy(
-                        detectedCameras = report.cameras,
-                        autofocusDetail = afDetail,
-                        activeLensFacing = CameraCharacteristics.LENS_FACING_BACK,
-                        isPreviewActive = true,
-                        statusMessage = null
-                    )
+                hardwareJob?.cancel()
+                hardwareJob = viewModelScope.launch {
+                    try {
+                        val outcome = cameraController.inspectCamerasWithTimeout()
+                        val report = outcome.value
+                        if (!outcome.isSuccess || report == null) {
+                            recordFailure(
+                                code = outcome.code,
+                                detail = outcome.detail,
+                                message = outcome.detail
+                                    ?: stringProvider.getString(R.string.camera_no_hardware)
+                            )
+                            return@launch
+                        }
+
+                        clearFailure()
+                        val afDetail = if (report.supportsAutofocus) {
+                            CameraDetailText.Resource(R.string.camera_af_supported)
+                        } else {
+                            CameraDetailText.Resource(R.string.camera_af_fixed)
+                        }
+                        _uiState.update {
+                            it.copy(
+                                detectedCameras = report.cameras,
+                                autofocusDetail = afDetail,
+                                activeLensFacing = CameraCharacteristics.LENS_FACING_BACK,
+                                isPreviewActive = true,
+                                statusMessage = null
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    }
                 }
             }
             CameraSubTestType.FLASHLIGHT -> toggleFlashlight()
@@ -83,57 +111,77 @@ class CamerasViewModel @Inject constructor(
     }
 
     fun openPreview(lensFacing: Int) {
-        val report = cameraController.inspectCameras()
-        val matchedId = report.cameras.firstOrNull { it.lensFacing == lensFacing }?.id
+        hardwareJob?.cancel()
+        hardwareJob = viewModelScope.launch {
+            try {
+                val outcome = cameraController.inspectCamerasWithTimeout()
+                val report = outcome.value
 
-        if (!report.hasAnyCameraFeature) {
-            val missingDetail = CameraDetailText.Resource(R.string.camera_none_reported)
-            _uiState.update {
-                it.copy(
-                    detectedCameras = emptyList(),
-                    isPreviewActive = false,
-                    rearCameraStatus = CameraSubTestStatus.FAILED,
-                    rearCameraDetail = missingDetail,
-                    frontCameraStatus = CameraSubTestStatus.FAILED,
-                    frontCameraDetail = missingDetail,
-                    statusMessage = stringProvider.getString(R.string.camera_no_hardware)
-                )
+                if (report == null) {
+                    recordFailure(
+                        code = outcome.code,
+                        detail = outcome.detail,
+                        message = "[${outcome.code.name}] ${outcome.detail ?: stringProvider.getString(R.string.camera_no_hardware)}"
+                    )
+                    return@launch
+                }
+
+                if (!report.hasAnyCameraFeature) {
+                    lastFailureCode = DiagnosticFailureCode.HARDWARE_UNSUPPORTED
+                    lastFailureDetail = stringProvider.getString(R.string.camera_no_hardware)
+                    val missingDetail = CameraDetailText.Resource(R.string.camera_none_reported)
+                    _uiState.update {
+                        it.copy(
+                            detectedCameras = emptyList(),
+                            isPreviewActive = false,
+                            rearCameraStatus = CameraSubTestStatus.FAILED,
+                            rearCameraDetail = missingDetail,
+                            frontCameraStatus = CameraSubTestStatus.FAILED,
+                            frontCameraDetail = missingDetail,
+                            statusMessage = "[${lastFailureCode.name}] ${stringProvider.getString(R.string.camera_no_hardware)}"
+                        )
+                    }
+                    return@launch
+                }
+
+                clearFailure()
+                val matchedId = report.cameras.firstOrNull { it.lensFacing == lensFacing }?.id
+                val rearDetail = if (report.rearCount > 0) {
+                    CameraDetailText.Resource(
+                        resId = R.string.camera_rear_detected,
+                        args = listOf(report.rearCount)
+                    )
+                } else {
+                    CameraDetailText.Resource(R.string.camera_rear_not_found)
+                }
+                val frontDetail = when {
+                    report.frontCount > 0 && report.auxCount > 0 ->
+                        CameraDetailText.Resource(
+                            resId = R.string.camera_front_with_aux,
+                            args = listOf(report.frontCount, report.auxCount)
+                        )
+                    report.frontCount > 0 ->
+                        CameraDetailText.Resource(
+                            resId = R.string.camera_front_detected,
+                            args = listOf(report.frontCount)
+                        )
+                    else -> CameraDetailText.Resource(R.string.camera_front_not_found)
+                }
+
+                _uiState.update {
+                    it.copy(
+                        detectedCameras = report.cameras,
+                        activeLensFacing = lensFacing,
+                        activeCameraId = matchedId,
+                        isPreviewActive = true,
+                        rearCameraDetail = rearDetail,
+                        frontCameraDetail = frontDetail,
+                        statusMessage = null
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
             }
-            return
-        }
-
-        val rearDetail = if (report.rearCount > 0) {
-            CameraDetailText.Resource(
-                resId = R.string.camera_rear_detected,
-                args = listOf(report.rearCount)
-            )
-        } else {
-            CameraDetailText.Resource(R.string.camera_rear_not_found)
-        }
-        val frontDetail = when {
-            report.frontCount > 0 && report.auxCount > 0 ->
-                CameraDetailText.Resource(
-                    resId = R.string.camera_front_with_aux,
-                    args = listOf(report.frontCount, report.auxCount)
-                )
-            report.frontCount > 0 ->
-                CameraDetailText.Resource(
-                    resId = R.string.camera_front_detected,
-                    args = listOf(report.frontCount)
-                )
-            else -> CameraDetailText.Resource(R.string.camera_front_not_found)
-        }
-
-        _uiState.update {
-            it.copy(
-                detectedCameras = report.cameras,
-                activeLensFacing = lensFacing,
-                activeCameraId = matchedId,
-                isPreviewActive = true,
-                rearCameraDetail = rearDetail,
-                frontCameraDetail = frontDetail,
-                statusMessage = null
-            )
         }
     }
 
@@ -144,29 +192,34 @@ class CamerasViewModel @Inject constructor(
     fun onPermissionDenied(
         message: String = stringProvider.getString(R.string.cameras_permission_denied)
     ) {
+        lastFailureCode = DiagnosticFailureCode.PERMISSION_DENIED
+        lastFailureDetail = message
         _uiState.update {
             it.copy(
                 isPreviewActive = false,
-                statusMessage = message
+                statusMessage = "[${DiagnosticFailureCode.PERMISSION_DENIED.name}] $message"
             )
         }
     }
 
     fun onPreviewError(message: String) {
+        lastFailureCode = DiagnosticFailureCode.HARDWARE_BUSY
+        lastFailureDetail = message
         val currentStep = _uiState.value.selectedStep
         _uiState.update { state ->
+            val formattedMessage = "[${DiagnosticFailureCode.HARDWARE_BUSY.name}] $message"
             when (currentStep) {
                 CameraSubTestType.FRONT_CAMERA -> state.copy(
                     isPreviewActive = false,
                     frontCameraStatus = CameraSubTestStatus.FAILED,
                     frontCameraDetail = CameraDetailText.Resource(R.string.camera_preview_front_error),
-                    statusMessage = message
+                    statusMessage = formattedMessage
                 )
                 else -> state.copy(
                     isPreviewActive = false,
                     rearCameraStatus = CameraSubTestStatus.FAILED,
                     rearCameraDetail = CameraDetailText.Resource(R.string.camera_preview_rear_error),
-                    statusMessage = message
+                    statusMessage = formattedMessage
                 )
             }
         }
@@ -174,37 +227,48 @@ class CamerasViewModel @Inject constructor(
 
     fun toggleFlashlight() {
         val nextTorchState = !_uiState.value.isTorchOn
-        val result = cameraController.setFlashlightEnabled(nextTorchState)
-
-        result.onSuccess { flashId ->
-            val detail = if (nextTorchState) {
-                CameraDetailText.Resource(
-                    resId = R.string.camera_torch_on,
-                    args = listOf(flashId)
-                )
-            } else {
-                CameraDetailText.Resource(
-                    resId = R.string.camera_torch_off,
-                    args = listOf(flashId)
-                )
-            }
-            _uiState.update {
-                it.copy(
-                    isTorchOn = nextTorchState,
-                    flashlightStatus = CameraSubTestStatus.PASSED,
-                    flashlightDetail = detail,
-                    statusMessage = null
-                )
-            }
-        }.onFailure { error ->
-            _uiState.update {
-                it.copy(
-                    isTorchOn = false,
-                    flashlightStatus = CameraSubTestStatus.FAILED,
-                    flashlightDetail = CameraDetailText.Resource(R.string.camera_torch_error_detail),
-                    statusMessage = error.localizedMessage
+        hardwareJob?.cancel()
+        hardwareJob = viewModelScope.launch {
+            try {
+                val outcome = cameraController.setFlashlightEnabledOutcome(nextTorchState)
+                val flashId = outcome.value
+                if (outcome.isSuccess && flashId != null) {
+                    clearFailure()
+                    val detail = if (nextTorchState) {
+                        CameraDetailText.Resource(
+                            resId = R.string.camera_torch_on,
+                            args = listOf(flashId)
+                        )
+                    } else {
+                        CameraDetailText.Resource(
+                            resId = R.string.camera_torch_off,
+                            args = listOf(flashId)
+                        )
+                    }
+                    _uiState.update {
+                        it.copy(
+                            isTorchOn = nextTorchState,
+                            flashlightStatus = CameraSubTestStatus.PASSED,
+                            flashlightDetail = detail,
+                            statusMessage = null
+                        )
+                    }
+                } else {
+                    val fallbackMsg = outcome.detail
                         ?: stringProvider.getString(R.string.camera_torch_error_msg)
-                )
+                    lastFailureCode = outcome.code
+                    lastFailureDetail = fallbackMsg
+                    _uiState.update {
+                        it.copy(
+                            isTorchOn = false,
+                            flashlightStatus = CameraSubTestStatus.FAILED,
+                            flashlightDetail = CameraDetailText.Resource(R.string.camera_torch_error_detail),
+                            statusMessage = "[${outcome.code.name}] $fallbackMsg"
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
             }
         }
     }
@@ -247,7 +311,14 @@ class CamerasViewModel @Inject constructor(
     }
 
     fun resetAllTests() {
-        cameraController.turnOffFlashlightSilently()
+        hardwareJob?.cancel()
+        hardwareJob = null
+        clearFailure()
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                cameraController.turnOffFlashlightSilently()
+            }
+        }
         val unchecked = CameraDetailText.Resource(R.string.common_unchecked)
         _uiState.update {
             it.copy(
@@ -270,7 +341,7 @@ class CamerasViewModel @Inject constructor(
     }
 
     fun markModuleResult(status: TestStatus) {
-        cameraController.turnOffFlashlightSilently()
+        hardwareJob?.cancel()
         val current = _uiState.value
         val total = CameraSubTestType.entries.size
         val summary = when (status) {
@@ -282,14 +353,21 @@ class CamerasViewModel @Inject constructor(
             TestStatus.FAILED -> stringProvider.getString(R.string.camera_summary_failed)
             TestStatus.UNTESTED -> stringProvider.getString(R.string.common_pending_module_summary)
         }
-        val details = mapOf(
-            "camara_trasera" to current.rearCameraStatus.name,
-            "camara_frontal" to current.frontCameraStatus.name,
-            "enfoque" to current.autofocusStatus.name,
-            "flash" to current.flashlightStatus.name
-        )
+        val details = buildMap {
+            put("camara_trasera", current.rearCameraStatus.name)
+            put("camara_frontal", current.frontCameraStatus.name)
+            put("enfoque", current.autofocusStatus.name)
+            put("flash", current.flashlightStatus.name)
+            if (lastFailureCode != DiagnosticFailureCode.NONE) {
+                put("failure_code", lastFailureCode.name)
+                lastFailureDetail?.takeIf { it.isNotBlank() }?.let { put("failure_detail", it) }
+            }
+        }
 
         viewModelScope.launch {
+            withContext(NonCancellable) {
+                cameraController.turnOffFlashlightSilently()
+            }
             sessionRepository.updateStatus(
                 module = HardwareModule.CAMERAS,
                 status = status,
@@ -306,8 +384,29 @@ class CamerasViewModel @Inject constructor(
         }
     }
 
+    private fun recordFailure(
+        code: DiagnosticFailureCode,
+        detail: String?,
+        message: String
+    ) {
+        lastFailureCode = code
+        lastFailureDetail = detail
+        _uiState.update {
+            it.copy(
+                isPreviewActive = false,
+                statusMessage = message
+            )
+        }
+    }
+
+    private fun clearFailure() {
+        lastFailureCode = DiagnosticFailureCode.NONE
+        lastFailureDetail = null
+    }
+
     @SuppressLint("EmptySuperCall")
     override fun onCleared() {
+        hardwareJob?.cancel()
         cameraController.turnOffFlashlightSilently()
         super.onCleared()
     }

@@ -5,19 +5,24 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.data.DiagnosticSessionRepository
+import com.manegow.hardwaretester.core.model.DiagnosticFailureCode
 import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.di.StringProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlin.math.log10
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration.Companion.milliseconds
 
 @HiltViewModel
@@ -33,6 +38,8 @@ class AudioViewModel @Inject constructor(
 
     private var toneJob: Job? = null
     private var recorderJob: Job? = null
+    private var lastFailureCode: DiagnosticFailureCode = DiagnosticFailureCode.NONE
+    private var lastFailureDetail: String? = null
 
     init {
         viewModelScope.launch {
@@ -101,31 +108,45 @@ class AudioViewModel @Inject constructor(
         }
 
         toneJob = viewModelScope.launch {
-            val outcome = hardwareController.playTone(
-                forEarpiece = forEarpiece,
-                frequencyHz = config.toneFrequencyHz,
-                durationMs = config.autoToneDurationMs,
-                shouldContinue = { _uiState.value.isTonePlaying }
-            )
-            val status = if (outcome.succeeded) {
-                AudioSubTestStatus.PASSED
-            } else {
-                AudioSubTestStatus.FAILED
-            }
-            _uiState.update { state ->
-                if (forEarpiece) {
-                    state.copy(
-                        isTonePlaying = false,
-                        earpieceResult = status,
-                        outputDiagnosticNote = outcome.note
-                    )
+            try {
+                val outcome = hardwareController.playTone(
+                    forEarpiece = forEarpiece,
+                    frequencyHz = config.toneFrequencyHz,
+                    durationMs = config.autoToneDurationMs,
+                    shouldContinue = { _uiState.value.isTonePlaying }
+                )
+                val status = if (outcome.succeeded) {
+                    lastFailureCode = DiagnosticFailureCode.NONE
+                    lastFailureDetail = null
+                    AudioSubTestStatus.PASSED
                 } else {
-                    state.copy(
-                        isTonePlaying = false,
-                        speakerResult = status,
-                        outputDiagnosticNote = outcome.note
-                    )
+                    lastFailureCode = outcome.failureCode
+                    lastFailureDetail = outcome.note
+                    AudioSubTestStatus.FAILED
                 }
+                val noteWithCode = if (outcome.succeeded || outcome.failureCode == DiagnosticFailureCode.NONE) {
+                    outcome.note
+                } else {
+                    "[${outcome.failureCode.name}] ${outcome.note}"
+                }
+
+                _uiState.update { state ->
+                    if (forEarpiece) {
+                        state.copy(
+                            isTonePlaying = false,
+                            earpieceResult = status,
+                            outputDiagnosticNote = noteWithCode
+                        )
+                    } else {
+                        state.copy(
+                            isTonePlaying = false,
+                            speakerResult = status,
+                            outputDiagnosticNote = noteWithCode
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
             }
         }
     }
@@ -156,18 +177,26 @@ class AudioViewModel @Inject constructor(
     fun startMicrophoneRecording() {
         stopActiveJobsAndHardware(discardIncompleteRecording = true)
         val startResult = hardwareController.startRecording()
-        if (startResult.isFailure) {
+        if (!startResult.isSuccess) {
+            lastFailureCode = startResult.code
+            lastFailureDetail = startResult.detail
+            val baseMsg = stringProvider.getString(R.string.audio_mic_start_failed)
+            val msg = startResult.detail?.let { "$baseMsg (${startResult.code.name}: $it)" }
+                ?: "$baseMsg (${startResult.code.name})"
             _uiState.update {
                 it.copy(
                     micPhase = MicCapturePhase.IDLE,
                     micResult = AudioSubTestStatus.FAILED,
                     possibleStaticDetected = false,
                     hasListenedToSample = false,
-                    statusMessage = stringProvider.getString(R.string.audio_mic_start_failed)
+                    statusMessage = msg
                 )
             }
             return
         }
+
+        lastFailureCode = DiagnosticFailureCode.NONE
+        lastFailureDetail = null
 
         _uiState.update {
             it.copy(
@@ -184,15 +213,33 @@ class AudioViewModel @Inject constructor(
             val samples = mutableListOf<Int>()
             val sliceMs = 150L
             val totalSlices = (config.recordDurationMs / sliceMs).toInt().coerceAtLeast(1)
+            val budgetMs = (config.recordDurationMs + 2_500L).coerceAtLeast(3_000L)
 
             try {
-                repeat(totalSlices) {
-                    delay(sliceMs.milliseconds)
-                    val amp = hardwareController.sampleRecordingAmplitude()
-                    samples.add(amp)
-                    if (amp > maxAmplitude) maxAmplitude = amp
+                val completedInBudget = withTimeoutOrNull(budgetMs.milliseconds) {
+                    repeat(totalSlices) {
+                        delay(sliceMs.milliseconds)
+                        val amp = hardwareController.sampleRecordingAmplitude()
+                        samples.add(amp)
+                        if (amp > maxAmplitude) maxAmplitude = amp
+                    }
+                    true
                 }
+
                 hardwareController.stopRecording(discardSample = false)
+
+                if (completedInBudget == null) {
+                    lastFailureCode = DiagnosticFailureCode.TIMEOUT
+                    lastFailureDetail = "Mic sampling budget exceeded"
+                    _uiState.update {
+                        it.copy(
+                            micPhase = MicCapturePhase.IDLE,
+                            micResult = AudioSubTestStatus.FAILED,
+                            statusMessage = "[${DiagnosticFailureCode.TIMEOUT.name}] ${stringProvider.getString(R.string.audio_mic_start_failed)}"
+                        )
+                    }
+                    return@launch
+                }
 
                 val db = if (maxAmplitude > 0) {
                     (20.0 * log10(maxAmplitude.toDouble() / Short.MAX_VALUE.toDouble())).toInt()
@@ -219,8 +266,12 @@ class AudioViewModel @Inject constructor(
                         micResult = autoMicStatus
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } finally {
-                hardwareController.stopRecording(discardSample = false)
+                withContext(NonCancellable) {
+                    hardwareController.stopRecording(discardSample = false)
+                }
             }
         }
     }
@@ -249,10 +300,15 @@ class AudioViewModel @Inject constructor(
                 )
             }
         } else {
+            lastFailureCode = playResult.code
+            lastFailureDetail = playResult.detail
+            val baseMsg = stringProvider.getString(R.string.audio_play_sample_failed)
+            val msg = playResult.detail?.let { "$baseMsg (${playResult.code.name}: $it)" }
+                ?: "$baseMsg (${playResult.code.name})"
             _uiState.update {
                 it.copy(
                     micPhase = MicCapturePhase.READY_TO_PLAY,
-                    statusMessage = stringProvider.getString(R.string.audio_play_sample_failed)
+                    statusMessage = msg
                 )
             }
         }
@@ -277,6 +333,8 @@ class AudioViewModel @Inject constructor(
     fun resetAllTests() {
         stopActiveJobsAndHardware(discardIncompleteRecording = true)
         hardwareController.clearRecordedSample()
+        lastFailureCode = DiagnosticFailureCode.NONE
+        lastFailureDetail = null
         _uiState.update {
             it.copy(
                 activeRunner = ActiveAudioRunner.NONE,
@@ -306,11 +364,15 @@ class AudioViewModel @Inject constructor(
             TestStatus.FAILED -> stringProvider.getString(R.string.audio_summary_failed)
             TestStatus.UNTESTED -> stringProvider.getString(R.string.common_pending_module_summary)
         }
-        val details = mapOf(
-            "altavoz" to current.speakerResult.name,
-            "auricular" to current.earpieceResult.name,
-            "microfono" to current.micResult.name
-        )
+        val details = buildMap {
+            put("altavoz", current.speakerResult.name)
+            put("auricular", current.earpieceResult.name)
+            put("microfono", current.micResult.name)
+            if (lastFailureCode != DiagnosticFailureCode.NONE) {
+                put("failure_code", lastFailureCode.name)
+                lastFailureDetail?.takeIf { it.isNotBlank() }?.let { put("failure_detail", it) }
+            }
+        }
 
         viewModelScope.launch {
             sessionRepository.updateStatus(

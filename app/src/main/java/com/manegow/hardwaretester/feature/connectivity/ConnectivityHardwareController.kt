@@ -11,8 +11,14 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.manegow.hardwaretester.R
+import com.manegow.hardwaretester.core.model.DiagnosticFailureCode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
 
 interface ConnectivityHardwareController {
     fun checkWifi(): SubTestCheckResult
@@ -25,6 +31,8 @@ interface ConnectivityHardwareController {
         cellular = checkCellular(),
         gps = checkGps()
     )
+
+    suspend fun runAllChecksWithTimeout(timeoutMs: Long = 4_000L): Result<ConnectivityScanReport>
 }
 
 class AndroidConnectivityHardwareController @Inject constructor(
@@ -92,7 +100,18 @@ class AndroidConnectivityHardwareController @Inject constructor(
             detail = context.getString(R.string.connectivity_bt_unavailable)
         )
 
-        val enabled = runCatching { adapter.isEnabled }.getOrDefault(false)
+        val enabled = try {
+            adapter.isEnabled
+        } catch (e: SecurityException) {
+            return SubTestCheckResult(
+                status = ConnectivitySubTestStatus.FAILED,
+                detail = context.getString(R.string.connectivity_bt_permission_detail),
+                message = e.message ?: context.getString(R.string.connectivity_bt_permission_msg)
+            )
+        } catch (_: Exception) {
+            false
+        }
+
         return if (enabled) {
             val adapterName = runCatching { adapter.name }.getOrNull()?.takeIf { it.isNotBlank() }
                 ?: context.getString(R.string.connectivity_bt_adapter_ready)
@@ -146,9 +165,18 @@ class AndroidConnectivityHardwareController @Inject constructor(
             )
         }
 
-        val gpsProviderEnabled = runCatching {
+        val gpsProviderEnabled = try {
             lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
-        }.getOrDefault(false)
+        } catch (e: SecurityException) {
+            return SubTestCheckResult(
+                status = ConnectivitySubTestStatus.FAILED,
+                detail = context.getString(R.string.connectivity_gps_service_unavailable),
+                message = e.message
+            )
+        } catch (_: Exception) {
+            false
+        }
+
         val locationEnabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             runCatching { lm.isLocationEnabled }.getOrDefault(false)
         } else {
@@ -175,6 +203,29 @@ class AndroidConnectivityHardwareController @Inject constructor(
                 detail = context.getString(R.string.connectivity_gps_disabled_detail),
                 message = context.getString(R.string.connectivity_gps_disabled_msg)
             )
+        }
+    }
+
+    override suspend fun runAllChecksWithTimeout(timeoutMs: Long): Result<ConnectivityScanReport> {
+        return try {
+            val report = withTimeoutOrNull(timeoutMs.milliseconds) {
+                withContext(Dispatchers.IO) {
+                    runAllChecks()
+                }
+            }
+            if (report != null) {
+                Result.success(report)
+            } else {
+                Result.failure(
+                    java.util.concurrent.TimeoutException(
+                        "${DiagnosticFailureCode.TIMEOUT.name}: connectivity scan exceeded ${timeoutMs}ms"
+                    )
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 }

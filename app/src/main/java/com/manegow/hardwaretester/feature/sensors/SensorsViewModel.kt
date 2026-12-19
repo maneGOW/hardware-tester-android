@@ -1,14 +1,17 @@
 package com.manegow.hardwaretester.feature.sensors
 
+import android.annotation.SuppressLint
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.manegow.hardwaretester.R
 import com.manegow.hardwaretester.core.data.DiagnosticSessionRepository
+import com.manegow.hardwaretester.core.model.DiagnosticFailureCode
 import com.manegow.hardwaretester.core.model.HardwareModule
 import com.manegow.hardwaretester.core.model.TestStatus
 import com.manegow.hardwaretester.di.StringProvider
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +41,8 @@ class SensorsViewModel @Inject constructor(
     private var observingJob: Job? = null
     private var guidedTimeoutJob: Job? = null
     private var latestRawSnapshot: GuidedSensorsSnapshot? = null
+    private var lastFailureCode: DiagnosticFailureCode = DiagnosticFailureCode.NONE
+    private var lastFailureDetail: String? = null
 
     init {
         viewModelScope.launch {
@@ -53,6 +58,8 @@ class SensorsViewModel @Inject constructor(
         observingJob?.cancel()
         guidedTimeoutJob?.cancel()
         latestRawSnapshot = null
+        lastFailureCode = DiagnosticFailureCode.NONE
+        lastFailureDetail = null
         sensorsReader.resetMeasurements()
 
         _uiState.update { current ->
@@ -62,6 +69,8 @@ class SensorsViewModel @Inject constructor(
                 activeGuidedSensor = null,
                 armedGuidedSensors = emptySet(),
                 unlockedSensors = emptySet(),
+                committedPassedSensors = emptySet(),
+                lastKnownReadings = emptyMap(),
                 manualOverrides = emptyMap(),
                 isGuidedSensorStalled = false,
                 errorReason = null
@@ -69,24 +78,31 @@ class SensorsViewModel @Inject constructor(
         }
 
         observingJob = viewModelScope.launch {
-            sensorsReader.observeGuidedSensors()
-                .catch {
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            errorReason = SensorErrorReason.READ_INTERRUPTED
-                        )
+            try {
+                sensorsReader.observeGuidedSensors()
+                    .catch { cause ->
+                        if (cause is CancellationException) throw cause
+                        lastFailureCode = DiagnosticFailureCode.IO_ERROR
+                        lastFailureDetail = cause.message ?: SensorErrorReason.READ_INTERRUPTED.name
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                errorReason = SensorErrorReason.READ_INTERRUPTED
+                            )
+                        }
                     }
-                }
-                .collect { rawSnapshot ->
-                    latestRawSnapshot = rawSnapshot
-                    publishFilteredSnapshot()
-                }
+                    .collect { rawSnapshot ->
+                        latestRawSnapshot = rawSnapshot
+                        publishFilteredSnapshot()
+                    }
+            } catch (e: CancellationException) {
+                throw e
+            }
         }
     }
 
     fun enterGuidedSensor(type: SensorTestType) {
-        sensorsReader.resetMeasurements()
+        sensorsReader.resetMeasurements(type)
         _uiState.update { current ->
             val resetItems = current.snapshot?.items?.map { item ->
                 if (item.type == type && item.isAvailable && item.status != IndividualSensorStatus.UNAVAILABLE) {
@@ -104,6 +120,8 @@ class SensorsViewModel @Inject constructor(
                 activeGuidedSensor = type,
                 armedGuidedSensors = current.armedGuidedSensors + type,
                 unlockedSensors = current.unlockedSensors - type,
+                committedPassedSensors = current.committedPassedSensors - type,
+                lastKnownReadings = current.lastKnownReadings - type,
                 snapshot = resetItems?.let { GuidedSensorsSnapshot(it) },
                 manualOverrides = current.manualOverrides - type,
                 isGuidedSensorStalled = false
@@ -111,6 +129,7 @@ class SensorsViewModel @Inject constructor(
         }
         armGuidedTimeout(type)
     }
+
 
     fun exitGuidedSensor() {
         guidedTimeoutJob?.cancel()
@@ -165,8 +184,14 @@ class SensorsViewModel @Inject constructor(
             stringProvider.getString(R.string.sensors_summary_failed)
         }
 
-        val details = items.associate { item ->
-            item.type.name.lowercase() to "${item.status.name} (${item.latestReadingText})"
+        val details = buildMap {
+            items.forEach { item ->
+                put(item.type.name.lowercase(), "${item.status.name} (${item.latestReadingText})")
+            }
+            if (lastFailureCode != DiagnosticFailureCode.NONE) {
+                put("failure_code", lastFailureCode.name)
+                lastFailureDetail?.takeIf { it.isNotBlank() }?.let { put("failure_detail", it) }
+            }
         }
 
         viewModelScope.launch {
@@ -194,6 +219,8 @@ class SensorsViewModel @Inject constructor(
                 targetItem.status == IndividualSensorStatus.PENDING &&
                 targetItem.progressFraction <= 0.02f
             ) {
+                lastFailureCode = DiagnosticFailureCode.TIMEOUT
+                lastFailureDetail = "No events from ${type.name} within ${timeoutMs}ms"
                 _uiState.update { it.copy(isGuidedSensorStalled = true) }
             }
         }
@@ -239,6 +266,16 @@ class SensorsViewModel @Inject constructor(
 
             if (shouldClearStall) {
                 guidedTimeoutJob?.cancel()
+                if (lastFailureCode == DiagnosticFailureCode.TIMEOUT) {
+                    lastFailureCode = DiagnosticFailureCode.NONE
+                    lastFailureDetail = null
+                }
+            }
+
+            val nextErrorReason = if (hasAnyAvailable) null else SensorErrorReason.UNSUPPORTED_HARDWARE
+            if (nextErrorReason == SensorErrorReason.UNSUPPORTED_HARDWARE) {
+                lastFailureCode = DiagnosticFailureCode.HARDWARE_UNSUPPORTED
+                lastFailureDetail = SensorErrorReason.UNSUPPORTED_HARDWARE.name
             }
 
             current.copy(
@@ -246,8 +283,15 @@ class SensorsViewModel @Inject constructor(
                 unlockedSensors = updatedUnlocked,
                 snapshot = GuidedSensorsSnapshot(items = filteredItems),
                 isGuidedSensorStalled = if (shouldClearStall) false else current.isGuidedSensorStalled,
-                errorReason = if (hasAnyAvailable) null else SensorErrorReason.UNSUPPORTED_HARDWARE
+                errorReason = nextErrorReason
             )
         }
+    }
+
+    @SuppressLint("EmptySuperCall")
+    override fun onCleared() {
+        guidedTimeoutJob?.cancel()
+        observingJob?.cancel()
+        super.onCleared()
     }
 }
