@@ -80,7 +80,7 @@ fun DashboardScreen(
     onModuleClick: (HardwareModule) -> Unit,
     onSettingsClick: () -> Unit,
     adsRemoved: Boolean = false,
-    bannerAdUnitId: String = AdsManager.TEST_BANNER_AD_UNIT_ID,
+    bannerAdUnitId: String = AdsManager.BANNER_AD_UNIT_ID,
     viewModel: DashboardViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -104,7 +104,7 @@ fun DashboardContent(
     onResetClick: () -> Unit,
     modifier: Modifier = Modifier,
     adsRemoved: Boolean = false,
-    bannerAdUnitId: String = AdsManager.TEST_BANNER_AD_UNIT_ID
+    bannerAdUnitId: String = AdsManager.BANNER_AD_UNIT_ID
 ) {
     val nextPendingModule = state.items.firstOrNull { it.status == TestStatus.UNTESTED }?.module
     val hasAnyResult = state.items.any { it.status != TestStatus.UNTESTED }

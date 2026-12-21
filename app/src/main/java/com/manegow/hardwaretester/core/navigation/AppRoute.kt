@@ -4,6 +4,9 @@ import kotlinx.serialization.Serializable
 
 @Serializable
 sealed interface AppRoute {
+
+    @Serializable
+    data object PrivacyPolicy: AppRoute
     @Serializable
     data object OledRefresh: AppRoute
     @Serializable

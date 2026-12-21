@@ -11,8 +11,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -30,10 +32,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults.contentWindowInsets
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +46,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -77,6 +82,7 @@ import com.manegow.hardwaretester.feature.dashboard.DashboardContent
 import com.manegow.hardwaretester.feature.dashboard.DashboardScreen
 import com.manegow.hardwaretester.feature.dashboard.DashboardUiState
 import com.manegow.hardwaretester.feature.display.DisplayTestScreen
+import com.manegow.hardwaretester.feature.legal.PrivacyPolicyScreen
 import com.manegow.hardwaretester.feature.onboarding.OnboardingScreen
 import com.manegow.hardwaretester.feature.pixel.PixelFixerScreen
 import com.manegow.hardwaretester.feature.sensors.SensorsTestScreen
@@ -185,11 +191,13 @@ fun HardwareTesterNavHost(
     selectedThemeMode: ThemeMode = ThemeMode.SYSTEM,
     onSelectThemeMode: (ThemeMode) -> Unit = {},
     entitlements: UserEntitlements = UserEntitlements(),
-    dashboardAdUnitId: String = AdsManager.TEST_BANNER_AD_UNIT_ID,
-    solutionsAdUnitId: String = AdsManager.TEST_BANNER_AD_UNIT_ID,
-    settingsAdUnitId: String = AdsManager.TEST_BANNER_AD_UNIT_ID,
+    dashboardAdUnitId: String = AdsManager.BANNER_AD_UNIT_ID,
+    solutionsAdUnitId: String = AdsManager.BANNER_AD_UNIT_ID,
+    settingsAdUnitId: String = AdsManager.BANNER_AD_UNIT_ID,
     onRemoveAdsClick: () -> Unit = {},
-    onRestorePurchasesClick: () -> Unit = {}
+    onRestorePurchasesClick: () -> Unit = {},
+    privacyUrl: String = "https://manegow.github.io/hardware-tester-privacy/",
+    termsUrl: String = "https://manegow.github.io/hardware-tester-terms-and-conditions/"
 ) {
     val context = LocalContext.current
     val onboardingPreferences = remember(context) { OnBoardingPreferences(context) }
@@ -214,9 +222,10 @@ fun HardwareTesterNavHost(
     val showBottomBar = isDashboardSelected || isSolutionsSelected
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (showBottomBar) {
-                NavigationBar {
+                NavigationBar(windowInsets = WindowInsets.navigationBars) {
                     NavigationBarItem(
                         selected = isDashboardSelected,
                         onClick = {
@@ -334,7 +343,20 @@ fun HardwareTesterNavHost(
                     adsRemoved = entitlements.adsRemoved,
                     onRemoveAdsClick = onRemoveAdsClick,
                     onRestorePurchasesClick = onRestorePurchasesClick,
+                    onPrivacyPolicyClick = {
+                        openExternalUrl(context, privacyUrl)
+                    },
+                    onTermsClick = {
+                        openExternalUrl(context, termsUrl)
+                    },
                     bannerAdUnitId = settingsAdUnitId
+                )
+            }
+
+            composable<AppRoute.PrivacyPolicy> {
+                PrivacyPolicyScreen(
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenExternal = { url -> openExternalUrl(context, url) }
                 )
             }
 
@@ -382,6 +404,21 @@ fun HardwareTesterNavHost(
     }
 }
 
+private fun openExternalUrl(context: Context, url: String) {
+    val uri = android.net.Uri.parse(url)
+    runCatching {
+        androidx.browser.customtabs.CustomTabsIntent.Builder()
+            .setShowTitle(true)
+            .build()
+            .launchUrl(context, uri)
+    }.onFailure {
+        context.startActivity(
+            android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+        )
+    }
+}
+
+
 @Composable
 private fun ModulePlaceholderScreen(moduleId: String) {
     Scaffold { innerPadding ->
@@ -404,12 +441,15 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 @Preview(showBackground = true, name = "Main Shell Preview")
 @Composable
 private fun MainActivityPreview() {
-    HardwareTesterTheme {
-        DashboardContent(
-            state = DashboardUiState.fromResults(emptyMap()),
-            onModuleClick = {},
-            onSettingsClick = {},
-            onResetClick = {}
-        )
+    CompositionLocalProvider(LocalInspectionMode provides true) {
+        HardwareTesterTheme {
+            DashboardContent(
+                state = DashboardUiState.fromResults(emptyMap()),
+                onModuleClick = {},
+                onSettingsClick = {},
+                onResetClick = {},
+                adsRemoved = true
+            )
+        }
     }
 }

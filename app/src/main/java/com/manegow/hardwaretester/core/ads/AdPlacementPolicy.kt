@@ -29,6 +29,7 @@ object AdPlacementPolicy {
             is AppRoute.OnBoarding,
             is AppRoute.ModuleDetail,
             is AppRoute.OledRefresh,
+            is AppRoute.PrivacyPolicy,
             is AppRoute.PixelFixer -> null
 
             is AppRoute.Solutions -> AdScreenSlot.DASHBOARD
