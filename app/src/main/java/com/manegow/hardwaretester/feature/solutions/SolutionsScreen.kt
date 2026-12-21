@@ -64,7 +64,7 @@ fun SolutionsScreen(
     onOpenOledRefresh: () -> Unit,
     onSettingsClick: (() -> Unit)? = null,
     adsRemoved: Boolean = false,
-    bannerAdUnitId: String = AdsManager.TEST_BANNER_AD_UNIT_ID,
+    bannerAdUnitId: String = AdsManager.BANNER_AD_UNIT_ID,
     modifier: Modifier = Modifier
 ) {
     val showBanner = AdPlacementPolicy.canShowBanner(

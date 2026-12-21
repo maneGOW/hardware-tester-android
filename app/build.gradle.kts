@@ -8,6 +8,17 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val admobAppIdProd = providers.gradleProperty("admobAppIdProd")
+    .orElse("ca-app-pub-3940256099942544~3347511713")
+val admobAppIdTest = providers.gradleProperty("admobAppIdTest")
+    .orElse("ca-app-pub-3940256099942544~3347511713")
+
+val bannerIdProd = providers.gradleProperty("bannerIdProd")
+    .orElse("ca-app-pub-3940256099942544/6300978111")
+val bannerIdTest = providers.gradleProperty("bannerIdTest")
+    .orElse("ca-app-pub-3940256099942544/6300978111")
+
+
 val localProperties = Properties().apply {
     val propsFile = rootProject.file("local.properties")
     if (propsFile.exists()) {
@@ -27,10 +38,14 @@ android {
         applicationId = "com.manegow.hardwaretester"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 10012
+        versionName = "1.00.12"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     signingConfigs {
@@ -46,7 +61,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            manifestPlaceholders["admobAppId"] = admobAppIdTest.get()
+            buildConfigField("String", "ADMOB_BANNER_ID", "\"${bannerIdTest.get()}\"")
+        }
         release {
+            manifestPlaceholders["admobAppId"] = admobAppIdProd.get()
+            buildConfigField("String", "ADMOB_BANNER_ID", "\"${bannerIdProd.get()}\"")
             isMinifyEnabled = true
             isShrinkResources = true
             signingConfig = signingConfigs.getByName("release")
@@ -56,6 +77,7 @@ android {
             )
         }
     }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
         targetCompatibility = JavaVersion.VERSION_11

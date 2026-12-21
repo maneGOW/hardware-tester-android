@@ -20,7 +20,7 @@ foundationLayout = "1.13.1"
 runtime = "1.13.1"
 remoteCreationCore = "1.0.0-alpha25"
 playServicesAds = "23.6.0"
-billing = "7.1.1"
+billing = "9.2.1"
 
 [libraries]
 androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "cameraxVersion" }

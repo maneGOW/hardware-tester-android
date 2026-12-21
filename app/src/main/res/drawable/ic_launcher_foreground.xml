@@ -5,53 +5,58 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+  <group android:scaleX="0.8"
+      android:scaleY="0.8"
+      android:translateX="10.8"
+      android:translateY="10.8">
 
-    <!-- Sombra suave proyectada hacia abajo-derecha -->
-    <path android:pathData="M36,36h36v36h-36zM72,38l32,32v38h-32z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:endX="94"
-                android:endY="94"
-                android:startX="54"
-                android:startY="54"
-                android:type="linear">
-                <item
-                    android:color="#33000000"
-                    android:offset="0.0" />
-                <item
-                    android:color="#00000000"
-                    android:offset="1.0" />
-            </gradient>
-        </aapt:attr>
-    </path>
+      <!-- Sombra suave proyectada hacia abajo-derecha -->
+      <path android:pathData="M36,36h36v36h-36zM72,38l32,32v38h-32z">
+          <aapt:attr name="android:fillColor">
+              <gradient
+                  android:endX="94"
+                  android:endY="94"
+                  android:startX="54"
+                  android:startY="54"
+                  android:type="linear">
+                  <item
+                      android:color="#33000000"
+                      android:offset="0.0" />
+                  <item
+                      android:color="#00000000"
+                      android:offset="1.0" />
+              </gradient>
+          </aapt:attr>
+      </path>
 
-    <!-- Pines superiores -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M41,25h3v9h-3zM49.5,25h3v9h-3zM58,25h3v9h-3zM65,25h3v9h-3z" />
+      <!-- Pines superiores -->
+      <path
+          android:fillColor="#FFFFFF"
+          android:pathData="M41,25h3v9h-3zM49.5,25h3v9h-3zM58,25h3v9h-3zM65,25h3v9h-3z" />
 
-    <!-- Pines inferiores -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M41,74h3v9h-3zM49.5,74h3v9h-3zM58,74h3v9h-3zM65,74h3v9h-3z" />
+      <!-- Pines inferiores -->
+      <path
+          android:fillColor="#FFFFFF"
+          android:pathData="M41,74h3v9h-3zM49.5,74h3v9h-3zM58,74h3v9h-3zM65,74h3v9h-3z" />
 
-    <!-- Pines izquierdos -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M25,41h9v3h-9zM25,49.5h9v3h-9zM25,58h9v3h-9zM25,65h9v3h-9z" />
+      <!-- Pines izquierdos -->
+      <path
+          android:fillColor="#FFFFFF"
+          android:pathData="M25,41h9v3h-9zM25,49.5h9v3h-9zM25,58h9v3h-9zM25,65h9v3h-9z" />
 
-    <!-- Pines derechos -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M74,41h9v3h-9zM74,49.5h9v3h-9zM74,58h9v3h-9zM74,65h9v3h-9z" />
+      <!-- Pines derechos -->
+      <path
+          android:fillColor="#FFFFFF"
+          android:pathData="M74,41h9v3h-9zM74,49.5h9v3h-9zM74,58h9v3h-9zM74,65h9v3h-9z" />
 
-    <!-- Cuerpo del chip con ventana interior -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M37,34h34a3,3 0 0,1 3,3v34a3,3 0 0,1 -3,3h-34a3,3 0 0,1 -3,-3v-34a3,3 0 0,1 3,-3zM43,43v22h22v-22h-22z" />
+      <!-- Cuerpo del chip con ventana interior -->
+      <path
+          android:fillColor="#FFFFFF"
+          android:pathData="M37,34h34a3,3 0 0,1 3,3v34a3,3 0 0,1 -3,3h-34a3,3 0 0,1 -3,-3v-34a3,3 0 0,1 3,-3zM43,43v22h22v-22h-22z" />
 
-    <!-- Núcleo central con acento naranja Orc Power -->
-    <path
-        android:fillColor="#FF7A00"
-        android:pathData="M48,48h12v12h-12z" />
+      <!-- Núcleo central con acento naranja Orc Power -->
+      <path
+          android:fillColor="#FF7A00"
+          android:pathData="M48,48h12v12h-12z" />
+  </group>
 </vector>

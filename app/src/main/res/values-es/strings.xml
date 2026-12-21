@@ -300,6 +300,17 @@
     <string name="audio_record_sample">Grabar muestra</string>
     <string name="audio_play_sample">Reproducir muestra</string>
 
+    <string name="billing_purchase_pending">Compra pendiente de confirmación en Google Play.</string>
+
+    <string name="settings_legal_section">Legal</string>
+    <string name="settings_privacy_policy">Política de privacidad</string>
+    <string name="settings_privacy_policy_summary">Consulta cómo gestiona los datos Hardware Tester</string>
+    <string name="settings_terms_conditions">Términos y condiciones</string>
+    <string name="privacy_policy_title">Política de privacidad</string>
+    <string name="privacy_policy_open_external">Abrir en el navegador</string>
+    <string name="privacy_policy_retry">Reintentar</string>
+    <string name="privacy_policy_offline">No se pudo cargar la política de privacidad en este momento.</string>
+
     <!-- Dashboard -->
     <string name="dashboard_reset_dialog_title">Reiniciar diagnóstico</string>
     <string name="dashboard_reset_dialog_body">Se borrarán los resultados registrados en esta sesión y todos los módulos volverán a Pendiente.</string>

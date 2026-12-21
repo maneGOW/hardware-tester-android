@@ -2,6 +2,7 @@ package com.manegow.hardwaretester.core.ads
 
 import android.content.Context
 import com.google.android.gms.ads.MobileAds
+import com.manegow.hardwaretester.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,13 +30,13 @@ class AdsManager @Inject constructor(
 
     fun bannerAdUnitId(slot: AdScreenSlot): String {
         return when (slot) {
-            AdScreenSlot.DASHBOARD -> TEST_BANNER_AD_UNIT_ID
-            AdScreenSlot.SETTINGS -> TEST_BANNER_AD_UNIT_ID
-            AdScreenSlot.SOLUTIONS -> TEST_BANNER_AD_UNIT_ID
+            AdScreenSlot.DASHBOARD,
+            AdScreenSlot.SETTINGS,
+            AdScreenSlot.SOLUTIONS -> BANNER_AD_UNIT_ID
         }
     }
 
     companion object {
-        const val TEST_BANNER_AD_UNIT_ID = "ca-app-pub-3940256099942544/6300978111"
+        const val BANNER_AD_UNIT_ID = BuildConfig.ADMOB_BANNER_ID
     }
 }

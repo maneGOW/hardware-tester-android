@@ -7,6 +7,7 @@ import com.android.billingclient.api.BillingClient
 import com.android.billingclient.api.BillingClientStateListener
 import com.android.billingclient.api.BillingFlowParams
 import com.android.billingclient.api.BillingResult
+import com.android.billingclient.api.PendingPurchasesParams
 import com.android.billingclient.api.ProductDetails
 import com.android.billingclient.api.Purchase
 import com.android.billingclient.api.PurchasesUpdatedListener
@@ -19,21 +20,29 @@ import com.manegow.hardwaretester.R
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.resume
+import kotlin.coroutines.suspendCoroutine
 
 @Singleton
 class BillingManager @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val refreshMutex = Mutex()
+    private val connectionMutex = Mutex()
 
     private val _entitlements = MutableStateFlow(UserEntitlements())
     val entitlements: StateFlow<UserEntitlements> = _entitlements.asStateFlow()
@@ -41,7 +50,10 @@ class BillingManager @Inject constructor(
     private val _billingMessage = MutableStateFlow<String?>(null)
     val billingMessage: StateFlow<String?> = _billingMessage.asStateFlow()
 
-    private val productDetailsCache = mutableMapOf<String, ProductDetails>()
+    private var productDetailsCache: ProductDetails? = null
+    private var reconnectJob: Job? = null
+    private var reconnectAttempt = 0
+    private var isConnecting = false
 
     private val purchasesUpdatedListener = PurchasesUpdatedListener { billingResult, purchases ->
         when (billingResult.responseCode) {
@@ -66,9 +78,13 @@ class BillingManager @Inject constructor(
         }
     }
 
+    private val pendingPurchasesParams = PendingPurchasesParams.newBuilder()
+        .enableOneTimeProducts()
+        .build()
+
     private val billingClient: BillingClient = BillingClient.newBuilder(context)
         .setListener(purchasesUpdatedListener)
-        .enablePendingPurchases()
+        .enablePendingPurchases(pendingPurchasesParams)
         .build()
 
     fun startConnectionIfNeeded() {
@@ -77,24 +93,63 @@ class BillingManager @Inject constructor(
             return
         }
 
-        billingClient.startConnection(object : BillingClientStateListener {
-            override fun onBillingSetupFinished(billingResult: BillingResult) {
-                if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                    scope.launch {
-                        queryRemoveAdsProductDetails()
-                        refreshPurchases()
-                    }
-                }
-            }
-
-            override fun onBillingServiceDisconnected() {
-            }
-        })
+        scope.launch {
+            ensureConnected()
+        }
     }
 
-    suspend fun queryRemoveAdsProductDetails(): ProductDetails? {
-        productDetailsCache[ProductIds.REMOVE_ADS_LIFETIME]?.let { return it }
-        if (!billingClient.isReady) return null
+    private suspend fun ensureConnected(): Boolean {
+        if (billingClient.isReady) return true
+
+        return connectionMutex.withLock {
+            if (billingClient.isReady) return@withLock true
+            if (isConnecting) return@withLock false
+            isConnecting = true
+
+            val result = suspendCoroutine { continuation ->
+                billingClient.startConnection(object : BillingClientStateListener {
+                    override fun onBillingSetupFinished(billingResult: BillingResult) {
+                        isConnecting = false
+                        if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                            reconnectAttempt = 0
+                            continuation.resume(true)
+                        } else {
+                            continuation.resume(false)
+                        }
+                    }
+
+                    override fun onBillingServiceDisconnected() {
+                        isConnecting = false
+                        scheduleReconnect()
+                    }
+                })
+            }
+
+            if (result) {
+                queryRemoveAdsProductDetails(forceRefresh = false)
+                refreshPurchases()
+            }
+            result
+        }
+    }
+
+    private fun scheduleReconnect() {
+        if (reconnectJob?.isActive == true) return
+        val delayMs = (1000L shl reconnectAttempt.coerceAtMost(4)).coerceAtMost(16_000L)
+        reconnectAttempt++
+        reconnectJob = scope.launch {
+            delay(delayMs)
+            if (!billingClient.isReady) {
+                ensureConnected()
+            }
+        }
+    }
+
+    suspend fun queryRemoveAdsProductDetails(forceRefresh: Boolean = false): ProductDetails? {
+        if (!forceRefresh) {
+            productDetailsCache?.let { return it }
+        }
+        if (!billingClient.isReady && !ensureConnected()) return null
 
         val params = QueryProductDetailsParams.newBuilder()
             .setProductList(
@@ -115,20 +170,19 @@ class BillingManager @Inject constructor(
             ?.firstOrNull { it.productId == ProductIds.REMOVE_ADS_LIFETIME }
 
         if (details != null) {
-            productDetailsCache[ProductIds.REMOVE_ADS_LIFETIME] = details
+            productDetailsCache = details
         }
         return details
     }
 
     fun launchRemoveAdsPurchase(activity: Activity) {
         scope.launch {
-            if (!billingClient.isReady) {
-                startConnectionIfNeeded()
+            if (!ensureConnected()) {
                 _billingMessage.value = context.getString(R.string.billing_connecting_play)
                 return@launch
             }
 
-            val productDetails = queryRemoveAdsProductDetails()
+            val productDetails = queryRemoveAdsProductDetails(forceRefresh = false)
             if (productDetails == null) {
                 _billingMessage.value = context.getString(R.string.billing_product_unavailable)
                 return@launch
@@ -142,54 +196,69 @@ class BillingManager @Inject constructor(
                 .setProductDetailsParamsList(listOf(productParams))
                 .build()
 
-            billingClient.launchBillingFlow(activity, flowParams)
+            val launchResult = withContext(Dispatchers.Main.immediate) {
+                billingClient.launchBillingFlow(activity, flowParams)
+            }
+
+            if (launchResult.responseCode != BillingClient.BillingResponseCode.OK) {
+                _billingMessage.value = launchResult.debugMessage.ifBlank {
+                    context.getString(R.string.billing_purchase_failed)
+                }
+            }
         }
     }
 
     suspend fun refreshPurchases() {
         if (!billingClient.isReady) return
 
-        val params = QueryPurchasesParams.newBuilder()
-            .setProductType(BillingClient.ProductType.INAPP)
-            .build()
+        refreshMutex.withLock {
+            val params = QueryPurchasesParams.newBuilder()
+                .setProductType(BillingClient.ProductType.INAPP)
+                .build()
 
-        val result = withContext(Dispatchers.IO) {
-            billingClient.queryPurchasesAsync(params)
-        }
+            val result = withContext(Dispatchers.IO) {
+                billingClient.queryPurchasesAsync(params)
+            }
 
-        if (result.billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-            handlePurchases(result.purchasesList)
+            if (result.billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                handlePurchases(result.purchasesList)
+            }
         }
     }
 
     private suspend fun handlePurchases(purchases: List<Purchase>) {
         var ownsRemoveAds = false
+        var hasPendingRemoveAds = false
 
         for (purchase in purchases) {
-            val hasRemoveAdsProduct = purchase.products.contains(ProductIds.REMOVE_ADS_LIFETIME)
-            if (!hasRemoveAdsProduct) continue
+            if (!purchase.products.contains(ProductIds.REMOVE_ADS_LIFETIME)) continue
 
-            if (purchase.purchaseState == Purchase.PurchaseState.PURCHASED) {
-                if (!purchase.isAcknowledged) {
-                    val ackParams = AcknowledgePurchaseParams.newBuilder()
-                        .setPurchaseToken(purchase.purchaseToken)
-                        .build()
-                    val ackResult = withContext(Dispatchers.IO) {
-                        billingClient.acknowledgePurchase(ackParams)
-                    }
-                    if (ackResult.responseCode == BillingClient.BillingResponseCode.OK) {
+            when (purchase.purchaseState) {
+                Purchase.PurchaseState.PURCHASED -> {
+                    if (!purchase.isAcknowledged) {
+                        val ackParams = AcknowledgePurchaseParams.newBuilder()
+                            .setPurchaseToken(purchase.purchaseToken)
+                            .build()
+                        val ackResult = withContext(Dispatchers.IO) {
+                            billingClient.acknowledgePurchase(ackParams)
+                        }
+                        if (ackResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                            ownsRemoveAds = true
+                        }
+                    } else {
                         ownsRemoveAds = true
                     }
-                } else {
-                    ownsRemoveAds = true
+                }
+                Purchase.PurchaseState.PENDING -> {
+                    hasPendingRemoveAds = true
                 }
             }
         }
 
         if (ownsRemoveAds) {
-            _entitlements.update { current ->
-                current.copy(adsRemoved = true)
-            }
+            _entitlements.update { current -> current.copy(adsRemoved = true) }
+        } else if (hasPendingRemoveAds) {
+            _billingMessage.value = context.getString(R.string.billing_purchase_pending)
         }
     }
 
@@ -198,6 +267,9 @@ class BillingManager @Inject constructor(
     }
 
     fun endConnection() {
+        reconnectJob?.cancel()
+        reconnectJob = null
+        isConnecting = false
         if (billingClient.isReady) {
             billingClient.endConnection()
         }

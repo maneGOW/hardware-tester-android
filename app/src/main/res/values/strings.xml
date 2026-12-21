@@ -28,6 +28,18 @@
     <string name="audio_record_sample">Record sample</string>
     <string name="audio_play_sample">Play sample</string>
 
+    <!-- res/values-en/strings.xml -->
+    <string name="billing_purchase_pending">Purchase pending confirmation in Google Play.</string>
+
+    <string name="settings_legal_section">Legal</string>
+    <string name="settings_privacy_policy">Privacy policy</string>
+    <string name="settings_privacy_policy_summary">View how Hardware Tester handles data</string>
+    <string name="settings_terms_conditions">Terms and conditions</string>
+    <string name="privacy_policy_title">Privacy Policy</string>
+    <string name="privacy_policy_open_external">Open in browser</string>
+    <string name="privacy_policy_retry">Retry</string>
+    <string name="privacy_policy_offline">Unable to load the privacy policy right now.</string>
+
     <!-- Shared statuses and counters -->
     <string name="status_ok">OK</string>
     <string name="status_fail">Fail</string>

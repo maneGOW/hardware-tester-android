@@ -6,24 +6,31 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,7 +66,9 @@ fun SettingsScreen(
     adsRemoved: Boolean = false,
     onRemoveAdsClick: () -> Unit = {},
     onRestorePurchasesClick: () -> Unit = {},
-    bannerAdUnitId: String = AdsManager.TEST_BANNER_AD_UNIT_ID
+    onPrivacyPolicyClick: () -> Unit = {},
+    onTermsClick: () -> Unit = {},
+    bannerAdUnitId: String = AdsManager.BANNER_AD_UNIT_ID
 ) {
     val showBanner = AdPlacementPolicy.canShowBanner(
         slot = AdScreenSlot.SETTINGS,
@@ -68,6 +77,7 @@ fun SettingsScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.settings_title)) },
@@ -86,10 +96,14 @@ fun SettingsScreen(
                 HardwareAdBanner(
                     slot = AdScreenSlot.SETTINGS,
                     adUnitId = bannerAdUnitId,
-                    adsRemoved = adsRemoved
+                    adsRemoved = adsRemoved,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
                 )
             }
         }
+
     ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
@@ -157,7 +171,87 @@ fun SettingsScreen(
                     onRestorePurchasesClick = onRestorePurchasesClick
                 )
             }
+
+            item {
+                Text(
+                    text = stringResource(R.string.settings_legal_section),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp)
+                )
+            }
+
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    )
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        LegalOptionRow(
+                            title = stringResource(R.string.settings_privacy_policy),
+                            subtitle = stringResource(R.string.settings_privacy_policy_summary),
+                            icon = Icons.Rounded.Policy,
+                            trailingIcon = Icons.Rounded.ChevronRight,
+                            onClick = onPrivacyPolicyClick
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        LegalOptionRow(
+                            title = stringResource(R.string.settings_terms_conditions),
+                            subtitle = null,
+                            icon = Icons.Rounded.Description,
+                            trailingIcon = Icons.AutoMirrored.Rounded.OpenInNew,
+                            onClick = onTermsClick
+                        )
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun LegalOptionRow(
+    title: String,
+    subtitle: String?,
+    icon: ImageVector,
+    trailingIcon: ImageVector,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Icon(
+            imageVector = trailingIcon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp)
+        )
     }
 }
 
@@ -199,11 +293,7 @@ private fun RemoveAdsCard(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = if (adsRemoved) {
-                            stringResource(R.string.settings_ads_removed_subtitle)
-                        } else {
-                            stringResource(R.string.settings_ads_removed_subtitle)
-                        },
+                        text = stringResource(R.string.settings_ads_removed_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

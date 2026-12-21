@@ -4,23 +4,28 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+  <group android:scaleX="1.32"
+      android:scaleY="1.32"
+      android:translateX="-17.28"
+      android:translateY="-17.28">
 
-    <!-- Fondo base azul oscuro técnico -->
-    <path
-        android:fillColor="#0B192C"
-        android:pathData="M0,0h108v108h-108z" />
+      <!-- Fondo base azul oscuro técnico -->
+      <path
+          android:fillColor="#0B192C"
+          android:pathData="M0,0h108v108h-108z" />
 
-    <!-- Líneas verticales sutiles -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M18,0L18,108M36,0L36,108M54,0L54,108M72,0L72,108M90,0L90,108"
-        android:strokeWidth="0.75"
-        android:strokeColor="#1AFFFFFF" />
+      <!-- Líneas verticales sutiles -->
+      <path
+          android:fillColor="#00000000"
+          android:pathData="M18,0L18,108M36,0L36,108M54,0L54,108M72,0L72,108M90,0L90,108"
+          android:strokeWidth="0.75"
+          android:strokeColor="#1AFFFFFF" />
 
-    <!-- Líneas horizontales sutiles -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M0,18L108,18M0,36L108,36M0,54L108,54M0,72L108,72M0,90L108,90"
-        android:strokeWidth="0.75"
-        android:strokeColor="#1AFFFFFF" />
+      <!-- Líneas horizontales sutiles -->
+      <path
+          android:fillColor="#00000000"
+          android:pathData="M0,18L108,18M0,36L108,36M0,54L108,54M0,72L108,72M0,90L108,90"
+          android:strokeWidth="0.75"
+          android:strokeColor="#1AFFFFFF" />
+  </group>
 </vector>
